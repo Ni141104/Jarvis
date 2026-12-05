@@ -96,6 +96,7 @@ async def process_mac_task_event(
     )
 
     if not dispatch.dispatched:
+        logger.error("mac_tasks event %s failed: %s", event.id[:8], dispatch.message)
         await event_bus.publish(
             KairosEvent(
                 topic=responses_topic,
