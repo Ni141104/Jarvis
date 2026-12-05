@@ -134,7 +134,11 @@ async function toggleVoiceSession() {
     const room = new window.LivekitClient.Room();
     room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === window.LivekitClient.Track.Kind.Audio) {
-        byId("audioContainer").appendChild(track.attach());
+        const audioEl = track.attach();
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        byId("audioContainer").appendChild(audioEl);
+        audioEl.play().catch(() => {});
       }
     });
     room.on(window.LivekitClient.RoomEvent.Disconnected, () => {
@@ -145,6 +149,9 @@ async function toggleVoiceSession() {
     });
 
     await room.connect(data.livekit_url, data.token);
+    if (typeof room.startAudio === "function") {
+      await room.startAudio();
+    }
     await room.localParticipant.setMicrophoneEnabled(true);
     appState.room = room;
     orb.classList.add("live");

@@ -24,14 +24,14 @@ class AntigravityCliHand:
         *,
         cli_bin: str = "agy",
         repo_path: Path = Path("/Users/nikhilprajapati/Desktop/Jarvis"),
-        mode: str = "auto",
+        mode: str = "",
         realtime_topic: str = "responses",
         timeout_seconds: float = 180.0,
         dry_run: bool = False,
     ) -> None:
         self._cli_bin = cli_bin.strip() or "agy"
         self._repo_path = Path(repo_path)
-        self._mode = mode.strip() or "auto"
+        self._mode = mode.strip()
         self._realtime_topic = realtime_topic.strip() or "responses"
         self._timeout_seconds = timeout_seconds
         self._dry_run = dry_run

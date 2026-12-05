@@ -260,6 +260,11 @@ async def create_voice_token(
                 room=payload.room_name,
             )
         )
+        .with_room_config(
+            livekit_api.RoomConfiguration(
+                agents=[livekit_api.RoomAgentDispatch(agent_name="jarvis-voice")]
+            )
+        )
         .to_jwt()
     )
     return VoiceTokenResponse(

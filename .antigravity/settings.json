@@ -1,4 +1,9 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp(kairos-supabase-notifier/*)"
+    ]
+  },
   "mcpServers": {
     "kairos-supabase-notifier": {
       "command": "/Users/nikhilprajapati/Desktop/Jarvis/backend/.venv/bin/python",

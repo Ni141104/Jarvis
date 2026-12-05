@@ -187,3 +187,27 @@ def test_tasks_dispatch_endpoint_relays_to_mac_hand() -> None:
         assert body["dispatched"] is True
         assert len(bus.published) == 1
         assert bus.published[0].topic == "mac_tasks"
+
+
+def test_voice_token_includes_explicit_jarvis_voice_agent_dispatch() -> None:
+    import base64
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        livekit_url="wss://demo.livekit.cloud",
+        livekit_api_key="lk-test-key",
+        livekit_api_secret="lk-test-secret-at-least-32-characters-long",
+    )
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/voice/token",
+            json={"room_name": "jarvis-personal", "participant_name": "nothing-phone"},
+        )
+        assert resp.status_code == 200
+        jwt_token = resp.json()["token"]
+        payload_b64 = jwt_token.split(".")[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+        agents = (claims.get("roomConfig") or {}).get("agents") or []
+        assert any(a.get("agentName") == "jarvis-voice" for a in agents)
