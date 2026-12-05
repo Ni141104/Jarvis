@@ -3,6 +3,7 @@ const appState = {
   room: null,
   ws: null,
   hbTimer: null,
+  wakeLock: null,
 };
 
 const byId = (id) => document.getElementById(id);
@@ -104,11 +105,25 @@ function connectRealtime(cfg) {
   };
 }
 
+async function releaseWakeLock() {
+  if (appState.wakeLock) {
+    try { await appState.wakeLock.release(); } catch {}
+    appState.wakeLock = null;
+  }
+}
+
+async function acquireWakeLock() {
+  if (navigator.wakeLock && typeof navigator.wakeLock.request === "function") {
+    try { appState.wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+  }
+}
+
 async function toggleVoiceSession() {
   const orb = byId("voiceOrb");
   if (appState.room) {
     await appState.room.disconnect();
     appState.room = null;
+    await releaseWakeLock();
     orb.classList.remove("live");
     byId("orbLabel").textContent = "KAIROS";
     byId("orbSub").textContent = "TAP TO TALK";
@@ -143,6 +158,7 @@ async function toggleVoiceSession() {
     });
     room.on(window.LivekitClient.RoomEvent.Disconnected, () => {
       appState.room = null;
+      releaseWakeLock();
       orb.classList.remove("live");
       byId("orbLabel").textContent = "KAIROS";
       byId("orbSub").textContent = "TAP TO TALK";
@@ -153,6 +169,7 @@ async function toggleVoiceSession() {
       await room.startAudio();
     }
     await room.localParticipant.setMicrophoneEnabled(true);
+    await acquireWakeLock();
     appState.room = room;
     orb.classList.add("live");
     byId("orbLabel").textContent = "LIVE";

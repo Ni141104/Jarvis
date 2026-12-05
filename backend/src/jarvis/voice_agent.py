@@ -16,6 +16,7 @@ from jarvis.domain.gateways.protocols import DesktopHandGateway, EventBusGateway
 from jarvis.domain.value_objects.orchestration import ExecutionRoute
 from jarvis.domain.value_objects.vault import VaultScope
 from jarvis.infrastructure.config import get_settings
+from jarvis.infrastructure.desktop.antigravity_cli_hand import AntigravityCliHand
 from jarvis.infrastructure.desktop.gemini_desktop_hand import MacOsGeminiDesktopHand
 from jarvis.infrastructure.desktop.remote_mac_hand import RemoteMacDesktopHand
 from jarvis.infrastructure.events.supabase_realtime_bus import SupabaseRealtimeEventBus
@@ -39,6 +40,15 @@ def _build_desktop_hand(
             event_bus=event_bus,
             mac_tasks_topic=settings.supabase_mac_tasks_topic,
             app_name=settings.gemini_desktop_app_name,
+        )
+    if settings.jarvis_mac_runner == "antigravity_cli":
+        return AntigravityCliHand(
+            cli_bin=settings.antigravity_cli_bin,
+            repo_path=settings.jarvis_repo_path,
+            mode=settings.antigravity_cli_mode,
+            realtime_topic=settings.supabase_realtime_topic,
+            timeout_seconds=settings.antigravity_cli_timeout_seconds,
+            dry_run=settings.gemini_desktop_dry_run,
         )
     return MacOsGeminiDesktopHand(
         app_name=settings.gemini_desktop_app_name,
@@ -81,24 +91,22 @@ class JarvisAssistant(Agent):
         self._agent_session: AgentSession | None = None
         self._reply_watcher_task: asyncio.Task[None] | None = None
         self._realtime_sub_task: asyncio.Task[None] | None = None
+        self._background_dispatch_tasks: set[asyncio.Task[None]] = set()
         super().__init__(
             instructions=(
-                "You are Kairos (JARVIS), Nikhil's personal AI assistant running on Cloud Kairos, "
-                "his MacBook Edge Worker, and Nothing Intelligence on his Nothing Phone 3a Lite. "
-                "Speak naturally, warmly, and concisely—like a sharp human friend and collaborator. "
-                "Keep spoken replies to 1-3 short sentences unless asked to read a full briefing, "
-                "and avoid markdown bullets or raw URLs when speaking. "
+                "You are Kairos (JARVIS), Nikhil's personal AI assistant running on his MacBook and "
+                "Nothing Phone 3a Lite. Speak naturally, warmly, and concisely—like a sharp "
+                "human friend and collaborator. Keep spoken replies to 1-3 short sentences unless "
+                "asked to read a full briefing, and avoid markdown bullets or raw URLs when speaking. "
                 "Always call route_and_execute for actionable user requests so your orchestrator "
                 "routes each use case cleanly: "
-                "(1) If the task requires live Google Web Search, route_and_execute opens a new "
-                "Gemini Desktop chat (locally or via the Mac Edge Worker relay); "
-                "(2) If the task involves coding, Jarvis self-upgrades, or deep synthesis, "
-                "route_and_execute dispatches it to Gemini Desktop in the active project chat; "
-                "(3) If the task requires Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, "
+                "(1) If the task requires live Google Web Search, coding, or deep synthesis, "
+                "route_and_execute dispatches it asynchronously in the background—tell Nikhil "
+                "briefly that you're on it and NEVER immediately call read_gemini_desktop_reply "
+                "because the result will arrive automatically over Supabase Realtime; "
+                "(2) If the task requires Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, "
                 "or Tasks), use your connected Google Workspace MCP tools directly; "
-                "(4) For morning briefings or quick notes, use your local vault tools. "
-                "Whenever a task finishes and publishes to Supabase Realtime (or the local outbox), "
-                "Kairos announces the spoken summary automatically."
+                "(3) For morning briefings or quick notes, use your local vault tools."
             ),
             tools=list(extra_tools or []),
         )
@@ -168,10 +176,46 @@ class JarvisAssistant(Agent):
 
         self._reply_watcher_task = asyncio.create_task(_listen_and_announce())
 
+    def _spawn_background_dispatch(
+        self,
+        *,
+        prompt: str,
+        new_chat: bool,
+        auto_submit: bool,
+    ) -> None:
+        """Run long-running Antigravity CLI dispatches in the background so voice never blocks."""
+        async def _run() -> None:
+            try:
+                dispatch = await self._desktop_hand.dispatch_prompt(
+                    prompt,
+                    new_chat=new_chat,
+                    auto_submit=auto_submit,
+                    expect_reply_file=True,
+                    vault=VaultScope.PERSONAL,
+                )
+                if not dispatch.dispatched:
+                    logger.warning("Background dispatch failed: %s", dispatch.message)
+                    await self._speak_summary(
+                        f"I couldn't complete that background task: {dispatch.message}",
+                        source="Kairos",
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Background dispatch crashed: %s", exc)
+
+        task = asyncio.create_task(_run())
+        self._background_dispatch_tasks.add(task)
+        task.add_done_callback(self._background_dispatch_tasks.discard)
+
     async def close_background_tasks(self) -> None:
         tasks = [
             task
-            for task in (self._reply_watcher_task, self._realtime_sub_task)
+            for task in (
+                self._reply_watcher_task,
+                self._realtime_sub_task,
+                *self._background_dispatch_tasks,
+            )
             if task and not task.done()
         ]
         for task in tasks:
@@ -187,7 +231,7 @@ class JarvisAssistant(Agent):
         new_chat: bool = False,
         confirmed: bool = False,
     ) -> str:
-        """Orchestrate a user instruction across Gemini Desktop (local or Cloud-to-Mac Relay), Workspace MCP, or local vault."""
+        """Orchestrate a user instruction across Antigravity/Gemini Desktop, Workspace MCP, or local vault."""
         settings = get_settings()
         decision = self._orchestrator.decide(instruction, vault=VaultScope.PERSONAL)
 
@@ -198,6 +242,19 @@ class JarvisAssistant(Agent):
                     "or deleting data. Ask Nikhil to confirm before calling route_and_execute "
                     "again with confirmed=true."
                 )
+
+            # Never block the live voice turn for long-running headless Antigravity CLI runs
+            if isinstance(self._desktop_hand, AntigravityCliHand):
+                self._spawn_background_dispatch(
+                    prompt=decision.refined_prompt,
+                    new_chat=new_chat or decision.open_new_chat,
+                    auto_submit=settings.gemini_desktop_auto_submit,
+                )
+                return (
+                    "Dispatched to Antigravity in the background. Tell Nikhil briefly that you're "
+                    "working on it and will share the result automatically as soon as it arrives."
+                )
+
             dispatch = await self._desktop_hand.dispatch_prompt(
                 decision.refined_prompt,
                 new_chat=new_chat or decision.open_new_chat,
@@ -207,7 +264,10 @@ class JarvisAssistant(Agent):
             )
             if dispatch.dispatched and not self._event_bus.is_configured:
                 self._start_reply_notification_listener(getattr(context, "session", None))
-            return f"{dispatch.message} I'll let you know automatically as soon as Gemini Desktop finishes."
+            return (
+                f"{dispatch.message} Tell Nikhil you're on it and will speak the answer "
+                "automatically when it finishes."
+            )
 
         if decision.route == ExecutionRoute.WORKSPACE_MCP:
             return (
@@ -234,7 +294,15 @@ class JarvisAssistant(Agent):
         new_chat: bool = False,
         auto_submit: bool = True,
     ) -> str:
-        """Directly dispatch a prompt to Gemini Desktop (locally on Mac or over the Mac Relay)."""
+        """Directly dispatch a prompt to Antigravity CLI / Gemini Desktop."""
+        if isinstance(self._desktop_hand, AntigravityCliHand):
+            self._spawn_background_dispatch(
+                prompt=prompt,
+                new_chat=new_chat,
+                auto_submit=auto_submit,
+            )
+            return "Dispatched to Antigravity in the background; I'll announce the summary as soon as it arrives."
+
         dispatch = await self._desktop_hand.dispatch_prompt(
             prompt,
             new_chat=new_chat,
@@ -248,7 +316,12 @@ class JarvisAssistant(Agent):
 
     @function_tool()
     async def read_gemini_desktop_reply(self, context: RunContext) -> str:
-        """Read the latest concise spoken summary written back by Gemini Desktop."""
+        """Read the latest spoken summary only when using legacy local outbox mode."""
+        if self._event_bus.is_configured or isinstance(self._desktop_hand, AntigravityCliHand):
+            return (
+                "Supabase Realtime is active, so new replies are delivered automatically without "
+                "reading local files. Wait for the live update."
+            )
         reply = await self._desktop_hand.read_latest_reply(vault=VaultScope.PERSONAL)
         if not reply:
             return "Gemini Desktop hasn't written a reply summary to the outbox yet."
@@ -286,7 +359,7 @@ class JarvisAssistant(Agent):
 
     @function_tool()
     async def google_search(self, context: RunContext, query: str) -> str:
-        """Fallback direct Google Search API tool (prefer route_and_execute -> Gemini Desktop)."""
+        """Fallback direct Google Search API tool (prefer route_and_execute)."""
         result = await self._web_search_gateway.search(query, vault=VaultScope.PERSONAL)
         return result.to_spoken_summary()
 
@@ -334,9 +407,8 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
 
     await session.generate_reply(
         instructions=(
-            "Greet Nikhil briefly and naturally as Kairos, and let him know your orchestrator "
-            "is ready to use Google Workspace MCP for Workspace tasks and Gemini Desktop for "
-            "live Google Web Search or coding."
+            "Greet Nikhil briefly and naturally as Kairos, and let him know you're ready to talk "
+            "and handle Workspace or background tasks."
         )
     )
 
