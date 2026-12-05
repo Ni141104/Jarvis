@@ -46,8 +46,8 @@ class Settings(BaseSettings):
     # Runner: antigravity_cli (headless agy + direct MCP -> Supabase RTDB) | gemini_desktop (AppleScript)
     jarvis_mac_runner: Literal["antigravity_cli", "gemini_desktop"] = "antigravity_cli"
     antigravity_cli_bin: str = "agy"
-    antigravity_cli_mode: str = ""
-    antigravity_cli_timeout_seconds: float = 180.0
+    antigravity_cli_mode: str = "accept-edits"
+    antigravity_cli_timeout_seconds: float = 300.0
     gemini_desktop_app_name: str = "Gemini"
     gemini_desktop_auto_submit: bool = True
     gemini_desktop_dry_run: bool = False

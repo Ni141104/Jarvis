@@ -16,8 +16,9 @@ create index if not exists idx_kairos_events_vault_topic_created
 alter publication supabase_realtime add table public.kairos_events;
 alter table public.kairos_events enable row level security;
 
-create policy "Allow authenticated read on personal events"
+drop policy if exists "Allow authenticated read on personal events" on public.kairos_events;
+create policy "Allow Nothing Intelligence read on personal events"
   on public.kairos_events
   for select
-  to authenticated
+  to anon, authenticated
   using (vault = 'personal');

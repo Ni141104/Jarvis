@@ -119,15 +119,18 @@ class JarvisAssistant(Agent):
         target_session = self._agent_session
         if not summary or target_session is None:
             return
-        speech_handle = target_session.generate_reply(
-            instructions=(
-                f"An update just arrived from {source}. Speak this summary directly and "
-                f"naturally to Nikhil in 1-2 short sentences without calling any tools: {summary}"
-            ),
-            tool_choice="none",
-        )
-        if inspect.isawaitable(speech_handle):
-            await speech_handle
+        try:
+            speech_handle = target_session.generate_reply(
+                instructions=(
+                    f"An update just arrived from {source}. Speak this summary directly and "
+                    f"naturally to Nikhil in 1-2 short sentences without calling any tools: {summary}"
+                ),
+                tool_choice="none",
+            )
+            if inspect.isawaitable(speech_handle):
+                await speech_handle
+        except RuntimeError as exc:
+            logger.info("Skipping spoken summary because voice session already closed: %s", exc)
 
     def start_realtime_event_subscriber(self) -> None:
         """Start one persistent Supabase Realtime topic subscriber for this voice session."""

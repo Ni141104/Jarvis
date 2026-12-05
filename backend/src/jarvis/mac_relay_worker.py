@@ -109,6 +109,13 @@ async def process_mac_task_event(
         )
         return False
 
+    logger.info(
+        "mac_tasks event %s finished via %s: %s",
+        event.id[:8],
+        dispatch.app_name,
+        dispatch.message[:160],
+    )
+
     if relay_file_outbox_to_bus and task["expect_reply_file"]:
         reply = await desktop_hand.wait_for_reply(timeout_seconds=240.0, vault=VaultScope.PERSONAL)
         if reply:

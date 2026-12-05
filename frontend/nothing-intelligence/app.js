@@ -123,6 +123,7 @@ async function toggleVoiceSession() {
   if (appState.room) {
     await appState.room.disconnect();
     appState.room = null;
+    byId("audioContainer").replaceChildren();
     await releaseWakeLock();
     orb.classList.remove("live");
     byId("orbLabel").textContent = "KAIROS";
@@ -138,14 +139,16 @@ async function toggleVoiceSession() {
 
   try {
     byId("statusLine").textContent = "Connecting to Kairos voice...";
+    const uniqueRoom = `jarvis-personal-${Date.now()}`;
     const res = await fetch("/api/v1/voice/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room_name: "jarvis-personal", participant_name: "nothing-phone" }),
+      body: JSON.stringify({ room_name: uniqueRoom, participant_name: "nothing-phone" }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
+    byId("audioContainer").replaceChildren();
     const room = new window.LivekitClient.Room();
     room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === window.LivekitClient.Track.Kind.Audio) {
@@ -158,6 +161,7 @@ async function toggleVoiceSession() {
     });
     room.on(window.LivekitClient.RoomEvent.Disconnected, () => {
       appState.room = null;
+      byId("audioContainer").replaceChildren();
       releaseWakeLock();
       orb.classList.remove("live");
       byId("orbLabel").textContent = "KAIROS";
