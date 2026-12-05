@@ -38,12 +38,12 @@ def test_orchestrator_routes_workspace_queries_to_mcp() -> None:
     assert cal_decision.route == ExecutionRoute.WORKSPACE_MCP
 
 
-def test_orchestrator_routes_google_web_search_to_gemini_desktop_new_chat() -> None:
+def test_orchestrator_routes_google_web_search_to_gemini_desktop_connected_chat() -> None:
     orchestrator = OrchestrateCommandUseCase()
 
     search_decision = orchestrator.decide("Search the web for latest Python 3.13 release notes")
     assert search_decision.route == ExecutionRoute.GEMINI_DESKTOP
-    assert search_decision.open_new_chat is True
+    assert search_decision.open_new_chat is False
     assert "Google Web Search" in search_decision.refined_prompt
     assert "AGENTS.md" not in search_decision.refined_prompt
 
@@ -51,7 +51,7 @@ def test_orchestrator_routes_google_web_search_to_gemini_desktop_new_chat() -> N
         "Provide the latest Test cricket match results for India versus New Zealand for today."
     )
     assert cricket_decision.route == ExecutionRoute.GEMINI_DESKTOP
-    assert cricket_decision.open_new_chat is True
+    assert cricket_decision.open_new_chat is False
     assert "Google Web Search" in cricket_decision.refined_prompt
     assert "AGENTS.md" not in cricket_decision.refined_prompt
     assert "pytest" not in cricket_decision.refined_prompt

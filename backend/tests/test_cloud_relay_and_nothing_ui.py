@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from jarvis.domain.entities.events import KairosEvent
 from jarvis.domain.value_objects.vault import VaultBoundaryViolationError, VaultScope
 from jarvis.infrastructure.config import Settings, get_settings
+from jarvis.infrastructure.desktop.antigravity_cli_hand import AntigravityCliHand
 from jarvis.infrastructure.desktop.gemini_desktop_hand import MacOsGeminiDesktopHand
 from jarvis.infrastructure.desktop.remote_mac_hand import RemoteMacDesktopHand
 from jarvis.mac_relay_worker import parse_mac_task_payload, process_mac_task_event
@@ -50,6 +51,64 @@ async def test_remote_mac_hand_publishes_structured_mac_task_and_blocks_company(
 
     with pytest.raises(VaultBoundaryViolationError):
         await hand.dispatch_prompt("Internal company task", vault=VaultScope.COMPANY)
+
+
+async def test_antigravity_cli_hand_builds_mcp_prompt_without_reply_file(tmp_path: Path) -> None:
+    hand = AntigravityCliHand(
+        cli_bin="agy",
+        repo_path=tmp_path,
+        mode="auto",
+        realtime_topic="responses",
+        dry_run=True,
+    )
+
+    prompt_text = hand.build_prompt("Search today's Mumbai weather", include_mcp_instruction=True)
+    assert "publish_kairos_notification" in prompt_text
+    assert 'topic="responses"' in prompt_text
+    assert "gemini_reply.txt" not in prompt_text
+
+    cmd = hand.build_command(prompt_text)
+    assert cmd[:2] == ["agy", "-p"]
+    assert "--output-format" in cmd and "text" in cmd
+    assert "--mode" in cmd and "auto" in cmd
+
+    res = await hand.dispatch_prompt("Search today's Mumbai weather", vault=VaultScope.PERSONAL)
+    assert res.dispatched is True
+    assert res.app_name == "Antigravity CLI (agy)"
+    assert res.outbox_path == "supabase:responses"
+
+    with pytest.raises(VaultBoundaryViolationError):
+        await hand.dispatch_prompt("Internal company task", vault=VaultScope.COMPANY)
+
+
+async def test_mac_relay_worker_executes_mac_task_with_antigravity_hand(tmp_path: Path) -> None:
+    bus = _MemoryEventBus(configured=True)
+    agy_hand = AntigravityCliHand(repo_path=tmp_path, realtime_topic="responses", dry_run=True)
+
+    incoming = KairosEvent(
+        topic="mac_tasks",
+        source="cloud_kairos",
+        spoken_summary="Dispatching weather task",
+        full_body=json.dumps(
+            {
+                "action": "gemini_desktop",
+                "prompt": "Search Mumbai weather today",
+                "new_chat": False,
+                "auto_submit": True,
+                "expect_reply_file": True,
+            }
+        ),
+        vault=VaultScope.PERSONAL,
+    )
+
+    ok = await process_mac_task_event(
+        incoming,
+        desktop_hand=agy_hand,
+        event_bus=bus,
+        responses_topic="responses",
+        relay_file_outbox_to_bus=False,
+    )
+    assert ok is True
 
 
 async def test_mac_relay_worker_executes_mac_task_locally(tmp_path: Path) -> None:
@@ -95,7 +154,6 @@ def test_nothing_intelligence_ui_and_client_config_never_leak_secrets() -> None:
     )
 
     with TestClient(app) as client:
-        # 1. Public config returns safe fields and zero secrets
         cfg_resp = client.get("/api/v1/client-config")
         assert cfg_resp.status_code == 200
         raw_text = cfg_resp.text
@@ -106,7 +164,6 @@ def test_nothing_intelligence_ui_and_client_config_never_leak_secrets() -> None:
         assert data["supabase_publishable_key"] == "pub-demo-key"
         assert data["has_livekit"] is True
 
-        # 2. Root serves Nothing Intelligence PWA HTML
         ui_resp = client.get("/")
         assert ui_resp.status_code == 200
         assert "NOTHING INTELLIGENCE" in ui_resp.text

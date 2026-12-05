@@ -1,9 +1,11 @@
 """Outbound-only Mac Edge Worker for Cloud Kairos.
 
 Subscribes to Supabase Realtime `topic="mac_tasks"` (no open ports, no ngrok,
-no Gemini API key needed). Whenever Cloud Kairos or Nothing Intelligence
-dispatches a task, this worker runs `MacOsGeminiDesktopHand` (AppleScript/pbcopy)
-on your MacBook and publishes status or replies back to `topic="responses"`.
+no Gemini API key needed). Supports two local Mac runners:
+- `antigravity_cli` (default): Runs headless `agy -p` with `.antigravity/settings.json`
+  so Antigravity calls `publish_kairos_notification` MCP directly into Supabase RTDB
+  (zero `gemini_reply.txt`, zero AppleScript).
+- `gemini_desktop`: Fallback AppleScript/pbcopy runner for the consumer Gemini app.
 
 Run locally:
     cd /Users/nikhilprajapati/Desktop/Jarvis/backend
@@ -24,6 +26,7 @@ from jarvis.domain.entities.events import KairosEvent
 from jarvis.domain.gateways.protocols import DesktopHandGateway, EventBusGateway
 from jarvis.domain.value_objects.vault import VaultScope
 from jarvis.infrastructure.config import get_settings
+from jarvis.infrastructure.desktop.antigravity_cli_hand import AntigravityCliHand
 from jarvis.infrastructure.desktop.gemini_desktop_hand import MacOsGeminiDesktopHand
 from jarvis.infrastructure.events.supabase_realtime_bus import SupabaseRealtimeEventBus
 
@@ -38,7 +41,7 @@ logger = logging.getLogger("jarvis.mac_relay_worker")
 
 
 def parse_mac_task_payload(event: KairosEvent) -> dict[str, Any]:
-    """Extract structured Gemini Desktop parameters from a mac_tasks KairosEvent."""
+    """Extract structured execution parameters from a mac_tasks KairosEvent."""
     raw_body = (event.full_body or "").strip()
     if raw_body:
         try:
@@ -98,7 +101,7 @@ async def process_mac_task_event(
                 topic=responses_topic,
                 source="mac_relay_worker",
                 correlation_id=event.id,
-                spoken_summary=f"MacBook relay could not run Gemini Desktop: {dispatch.message}",
+                spoken_summary=f"MacBook relay failed: {dispatch.message}",
                 full_body=dispatch.message,
                 vault=VaultScope.PERSONAL,
             )
@@ -133,23 +136,33 @@ async def run_mac_relay_worker() -> None:
             "Supabase Realtime is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in backend/.env."
         )
 
-    # Keep file-outbox relay enabled on Mac so Gemini Desktop replies always bridge back to Supabase
-    desktop_hand = MacOsGeminiDesktopHand(
-        app_name=settings.gemini_desktop_app_name,
-        data_dir=settings.jarvis_data_dir,
-        dry_run=settings.gemini_desktop_dry_run,
-        use_realtime_bus=False,
-        realtime_topic=settings.supabase_realtime_topic,
-        backend_dir=settings.jarvis_repo_path / "backend",
-    )
+    use_antigravity = settings.jarvis_mac_runner == "antigravity_cli"
+    desktop_hand: DesktopHandGateway
+    if use_antigravity:
+        desktop_hand = AntigravityCliHand(
+            cli_bin=settings.antigravity_cli_bin,
+            repo_path=settings.jarvis_repo_path,
+            mode=settings.antigravity_cli_mode,
+            realtime_topic=settings.supabase_realtime_topic,
+            timeout_seconds=settings.antigravity_cli_timeout_seconds,
+            dry_run=settings.gemini_desktop_dry_run,
+        )
+    else:
+        desktop_hand = MacOsGeminiDesktopHand(
+            app_name=settings.gemini_desktop_app_name,
+            data_dir=settings.jarvis_data_dir,
+            dry_run=settings.gemini_desktop_dry_run,
+            use_realtime_bus=False,
+            realtime_topic=settings.supabase_realtime_topic,
+            backend_dir=settings.jarvis_repo_path / "backend",
+        )
 
-    # Announce MacBook online status to Supabase Realtime
     try:
         await event_bus.publish(
             KairosEvent(
                 topic=settings.supabase_mac_status_topic,
                 source="mac_relay_worker",
-                spoken_summary="MacBook Edge Worker is online and ready.",
+                spoken_summary=f"MacBook Edge Worker is online (runner={settings.jarvis_mac_runner}).",
                 vault=VaultScope.PERSONAL,
             )
         )
@@ -157,9 +170,9 @@ async def run_mac_relay_worker() -> None:
         logger.warning("Could not publish startup heartbeat: %s", exc)
 
     logger.info(
-        "Mac Edge Worker subscribed to Supabase Realtime topic '%s' (app='%s')",
+        "Mac Edge Worker subscribed to Supabase Realtime topic '%s' (runner='%s')",
         settings.supabase_mac_tasks_topic,
-        settings.gemini_desktop_app_name,
+        settings.jarvis_mac_runner,
     )
 
     stop_event = asyncio.Event()
@@ -180,7 +193,7 @@ async def run_mac_relay_worker() -> None:
                     desktop_hand=desktop_hand,
                     event_bus=event_bus,
                     responses_topic=settings.supabase_realtime_topic,
-                    relay_file_outbox_to_bus=True,
+                    relay_file_outbox_to_bus=not use_antigravity,
                 )
             )
 

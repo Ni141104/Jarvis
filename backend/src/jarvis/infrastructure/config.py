@@ -42,7 +42,12 @@ class Settings(BaseSettings):
     google_workspace_mcp_max_result_chars: int = 3500
     google_workspace_mcp_timeout_seconds: float = 20.0
 
-    # Local macOS Gemini Desktop Hand & Orchestrator settings
+    # Local macOS Runner & Orchestrator settings
+    # Runner: antigravity_cli (headless agy + direct MCP -> Supabase RTDB) | gemini_desktop (AppleScript)
+    jarvis_mac_runner: Literal["antigravity_cli", "gemini_desktop"] = "antigravity_cli"
+    antigravity_cli_bin: str = "agy"
+    antigravity_cli_mode: str = "auto"
+    antigravity_cli_timeout_seconds: float = 180.0
     gemini_desktop_app_name: str = "Gemini"
     gemini_desktop_auto_submit: bool = True
     gemini_desktop_dry_run: bool = False

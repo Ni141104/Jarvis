@@ -132,7 +132,8 @@ class OrchestrateCommandUseCase:
                 vault=vault,
             )
 
-        # 4. Any use case requiring live Google Web Search -> Gemini Desktop (new chat)
+        # 4. Any use case requiring live Google Web Search -> active connected Gemini Desktop chat
+        # (keeps connected folder access so Mac Edge Worker auto-publishes replies to Supabase Realtime)
         if _matches_any(cleaned, _GOOGLE_WEB_SEARCH_PATTERNS):
             refined = (
                 "Use live Google Web Search to answer this request accurately and concisely "
@@ -141,14 +142,14 @@ class OrchestrateCommandUseCase:
             )
             return OrchestrationDecision(
                 route=ExecutionRoute.GEMINI_DESKTOP,
-                reason="Requires live Google Web Search; opening a new Gemini Desktop chat.",
+                reason="Requires live Google Web Search in connected Gemini Desktop chat.",
                 refined_prompt=refined,
-                open_new_chat=True,
+                open_new_chat=False,
                 requires_confirmation=False,
                 vault=vault,
             )
 
-        # 5. Long/complex reasoning -> Gemini Desktop (existing chat); other live queries -> Gemini Desktop (new chat)
+        # 5. Long/complex reasoning or general queries -> active connected Gemini Desktop chat
         if len(cleaned.split()) >= 18:
             return OrchestrationDecision(
                 route=ExecutionRoute.GEMINI_DESKTOP,
@@ -161,12 +162,12 @@ class OrchestrateCommandUseCase:
 
         return OrchestrationDecision(
             route=ExecutionRoute.GEMINI_DESKTOP,
-            reason="General web-grounded lookup routed to a new Gemini Desktop chat.",
+            reason="General web-grounded lookup routed to connected Gemini Desktop chat.",
             refined_prompt=(
                 "Use live Google Web Search if needed to answer this concisely for voice playback:\n"
                 f"{cleaned}"
             ),
-            open_new_chat=True,
+            open_new_chat=False,
             requires_confirmation=False,
             vault=vault,
         )
