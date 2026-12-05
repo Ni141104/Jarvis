@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import ssl
 from collections.abc import AsyncIterator
 from urllib.parse import urlparse
 
+import certifi
 import httpx
 import websockets
 
@@ -198,11 +200,21 @@ class SupabaseRealtimeEventBus:
         seen_ids: set[str] = set()
         backoff = 1.0
         ws_url = self._realtime_ws_url()
+        ssl_context = (
+            ssl.create_default_context(cafile=certifi.where())
+            if ws_url.startswith("wss://")
+            else None
+        )
 
         while True:
             heartbeat_task: asyncio.Task[None] | None = None
             try:
-                async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20) as ws:
+                async with websockets.connect(
+                    ws_url,
+                    ssl=ssl_context,
+                    ping_interval=20,
+                    ping_timeout=20,
+                ) as ws:
                     backoff = 1.0
                     join_msg = self.build_join_payload(
                         schema=self._schema,

@@ -9,6 +9,8 @@ services:
     envVars:
       - key: JARVIS_EXECUTION_MODE
         value: cloud
+      - key: RUN_VOICE_WORKER_IN_WEB
+        value: "false"
       - key: LIVEKIT_URL
         sync: false
       - key: LIVEKIT_API_KEY
