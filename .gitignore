@@ -1,0 +1,42 @@
+# --- Secrets & Environment Files (NEVER commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+token.json
+
+# --- Python Virtual Environments & Caches ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Runtime Data, Vaults & Local Outbox ---
+data/
+backend/data/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# --- OS & Editor Artifacts ---
+.DS_Store
+.AppleDouble
+.LSOverride
+.idea/
+.vscode/
+*.swp
+*.swo

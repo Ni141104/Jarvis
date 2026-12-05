@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+  <title>NOTHING INTELLIGENCE - KAIROS</title>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <span id="cloudDot" class="dot"></span>
+        <span>NOTHING INTELLIGENCE</span>
+      </div>
+      <div class="pills">
+        <span id="modePill" class="pill">INIT</span>
+        <span id="macPill" class="pill">MAC</span>
+      </div>
+    </header>
+
+    <section class="orb-card">
+      <button id="voiceOrb" class="orb-btn" type="button">
+        <span class="orb-title" id="orbLabel">KAIROS</span>
+        <span class="orb-sub" id="orbSub">TAP TO TALK</span>
+      </button>
+      <div id="statusLine" class="status-line">Connecting to Cloud Kairos...</div>
+    </section>
+
+    <form id="commandForm" class="composer">
+      <input id="commandInput" type="text" placeholder="Command Kairos or MacBook Gemini Desktop..." autocomplete="off" />
+      <button type="submit">SEND</button>
+    </form>
+
+    <div class="chips">
+      <button class="chip" type="button" data-cmd="Check my unread emails in Gmail">GMAIL</button>
+      <button class="chip" type="button" data-cmd="What meetings are on my calendar today?">CALENDAR</button>
+      <button class="chip" type="button" data-cmd="Search the web for today's Mumbai weather">WEATHER</button>
+      <button class="chip" type="button" data-cmd="Read my morning newspaper">BRIEFING</button>
+    </div>
+
+    <section class="feed">
+      <div class="feed-head">
+        <span>REALTIME STREAM</span>
+        <span id="wsStatus">WS: OFF</span>
+      </div>
+      <div id="eventList">
+        <div class="event-item">
+          <div class="event-meta"><span>SYSTEM</span><span>READY</span></div>
+          <div class="event-text">Nothing Intelligence is ready. Tap the Kairos orb to talk or dispatch a task to your MacBook.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="audioContainer" style="display:none;"></div>
+</body>
+</html>

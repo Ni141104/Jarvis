@@ -1,0 +1,45 @@
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50100:50000-50100/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped
+
+  jarvis-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file:
+      - ../backend/.env
+    environment:
+      - LIVEKIT_URL=ws://livekit:7880
+    ports:
+      - "8000:8000"
+    volumes:
+      - jarvis_data:/app/data
+    depends_on:
+      - livekit
+    restart: unless-stopped
+
+  jarvis-voice:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: python -m jarvis.voice_agent start
+    env_file:
+      - ../backend/.env
+    environment:
+      - LIVEKIT_URL=ws://livekit:7880
+    volumes:
+      - jarvis_data:/app/data
+    depends_on:
+      - livekit
+    restart: unless-stopped
+
+volumes:
+  jarvis_data:

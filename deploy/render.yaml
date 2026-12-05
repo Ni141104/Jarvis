@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: kairos-cloud
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: JARVIS_EXECUTION_MODE
+        value: cloud
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_REALTIME_TABLE
+        value: kairos_events
+      - key: SUPABASE_REALTIME_TOPIC
+        value: responses
+      - key: SUPABASE_MAC_TASKS_TOPIC
+        value: mac_tasks
+      - key: JARVIS_API_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: NTFY_TOPIC
+        sync: false

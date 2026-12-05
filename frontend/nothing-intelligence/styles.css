@@ -1,0 +1,174 @@
+:root {
+  --bg: #000000;
+  --surface: #0e0e10;
+  --surface-2: #16161a;
+  --border: #26262b;
+  --ink: #f5f5f7;
+  --muted: #8b8b94;
+  --red: #d71921;
+  --red-glow: rgba(215, 25, 33, 0.35);
+  --green: #30d158;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0) 0 0 / 20px 20px,
+    var(--bg);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+}
+.shell {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(14, 14, 16, 0.92);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 10px var(--red-glow);
+}
+.dot.online { background: var(--green); box-shadow: 0 0 10px rgba(48, 209, 88, 0.4); }
+.pills { display: flex; gap: 6px; align-items: center; }
+.pill {
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: var(--surface-2);
+}
+.pill.active { color: var(--ink); border-color: var(--ink); }
+.orb-card {
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: rgba(14, 14, 16, 0.92);
+  padding: 28px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.orb-btn {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  border: 2px dashed var(--border);
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.95) 68%);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.orb-btn.live {
+  border: 2px solid var(--red);
+  box-shadow: 0 0 36px var(--red-glow);
+}
+.orb-title { font-size: 18px; letter-spacing: 0.16em; }
+.orb-sub { font-size: 11px; color: var(--muted); }
+.status-line { font-size: 12px; color: var(--muted); text-align: center; min-height: 18px; }
+.composer {
+  display: flex;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 8px;
+  background: var(--surface);
+}
+.composer input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+.composer button {
+  background: var(--ink);
+  color: #000;
+  border: none;
+  border-radius: 14px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.chip:hover { color: var(--ink); border-color: var(--ink); }
+.feed {
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: rgba(14, 14, 16, 0.92);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 180px;
+}
+.feed-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.event-item {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.event-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.event-text { font-size: 13px; line-height: 1.45; color: var(--ink); }
