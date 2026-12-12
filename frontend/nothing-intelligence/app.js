@@ -1,6 +1,7 @@
 const appState = {
   config: null,
   room: null,
+  isConnecting: false,
   ws: null,
   hbTimer: null,
   wakeLock: null,
@@ -120,6 +121,9 @@ async function acquireWakeLock() {
 
 async function toggleVoiceSession() {
   const orb = byId("voiceOrb");
+  if (appState.isConnecting) {
+    return;
+  }
   if (appState.room) {
     await appState.room.disconnect();
     appState.room = null;
@@ -137,6 +141,7 @@ async function toggleVoiceSession() {
     return;
   }
 
+  appState.isConnecting = true;
   try {
     byId("statusLine").textContent = "Connecting to Kairos voice...";
     const uniqueRoom = `jarvis-personal-${Date.now()}`;
@@ -165,7 +170,7 @@ async function toggleVoiceSession() {
       releaseWakeLock();
       orb.classList.remove("live");
       byId("orbLabel").textContent = "KAIROS";
-      byId("orbSub").textContent = "TAP TO TALK";
+      byId("orbSub").textContent = "TAP TO END";
     });
 
     await room.connect(data.livekit_url, data.token);
@@ -181,6 +186,8 @@ async function toggleVoiceSession() {
     byId("statusLine").textContent = "Listening on Nothing Intelligence...";
   } catch (err) {
     byId("statusLine").textContent = `Voice error: ${err.message}`;
+  } finally {
+    appState.isConnecting = false;
   }
 }
 
