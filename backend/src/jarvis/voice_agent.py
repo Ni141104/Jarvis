@@ -1,5 +1,6 @@
 import asyncio
 import inspect
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -89,6 +90,7 @@ class JarvisAssistant(Agent):
             repo_path=str(settings.jarvis_repo_path)
         )
         self._agent_session: AgentSession | None = None
+        self._room: Any | None = None
         self._reply_watcher_task: asyncio.Task[None] | None = None
         self._realtime_sub_task: asyncio.Task[None] | None = None
         self._background_dispatch_tasks: set[asyncio.Task[None]] = set()
@@ -114,6 +116,22 @@ class JarvisAssistant(Agent):
     def attach_session(self, session: AgentSession) -> None:
         """Bind the active LiveKit AgentSession so background notifications always deliver."""
         self._agent_session = session
+
+    def attach_room(self, room: Any) -> None:
+        """Bind the active LiveKit Room so live pipeline checkpoints stream to the mobile HUD."""
+        self._room = room
+
+    async def _emit_hud_event(self, payload: dict[str, Any]) -> None:
+        """Publish a lightweight JSON telemetry packet to Nothing Intelligence over LiveKit DataChannel."""
+        room = self._room
+        local_participant = getattr(room, "local_participant", None) if room is not None else None
+        if local_participant is None:
+            return
+        try:
+            raw = json.dumps(payload).encode("utf-8")
+            await local_participant.publish_data(raw, reliable=True, topic="kairos-hud")
+        except Exception as exc:
+            logger.debug("Could not publish HUD telemetry event: %s", exc)
 
     async def _speak_summary(self, summary: str, *, source: str) -> None:
         target_session = self._agent_session
@@ -144,6 +162,15 @@ class JarvisAssistant(Agent):
                 async for event in self._event_bus.subscribe(
                     self._realtime_topic, vault=VaultScope.PERSONAL
                 ):
+                    await self._emit_hud_event(
+                        {
+                            "type": "task_completed",
+                            "source": event.source,
+                            "spoken_summary": event.spoken_summary,
+                            "full_body": event.full_body or event.spoken_summary,
+                            "correlation_id": event.correlation_id or event.id,
+                        }
+                    )
                     await self._speak_summary(event.spoken_summary, source=event.source)
             except asyncio.CancelledError:
                 raise
@@ -240,6 +267,15 @@ class JarvisAssistant(Agent):
 
         if decision.route == ExecutionRoute.GEMINI_DESKTOP:
             if decision.requires_confirmation and not confirmed:
+                await self._emit_hud_event(
+                    {
+                        "type": "task_gate",
+                        "instruction": instruction,
+                        "route": decision.route.value,
+                        "prompt": decision.refined_prompt,
+                        "detail": "Confirmation required for sensitive/destructive action.",
+                    }
+                )
                 return (
                     "That request includes a sensitive or destructive action like pushing to Git "
                     "or deleting data. Ask Nikhil to confirm before calling route_and_execute "
@@ -253,6 +289,15 @@ class JarvisAssistant(Agent):
                     new_chat=new_chat or decision.open_new_chat,
                     auto_submit=settings.gemini_desktop_auto_submit,
                 )
+                await self._emit_hud_event(
+                    {
+                        "type": "task_dispatched",
+                        "instruction": instruction,
+                        "route": decision.route.value,
+                        "prompt": decision.refined_prompt,
+                        "detail": "Dispatched to Antigravity CLI in background.",
+                    }
+                )
                 return (
                     "Dispatched to Antigravity in the background. Tell Nikhil briefly that you're "
                     "working on it and will share the result automatically as soon as it arrives."
@@ -265,6 +310,15 @@ class JarvisAssistant(Agent):
                 expect_reply_file=True,
                 vault=VaultScope.PERSONAL,
             )
+            await self._emit_hud_event(
+                {
+                    "type": "task_dispatched",
+                    "instruction": instruction,
+                    "route": decision.route.value,
+                    "prompt": decision.refined_prompt,
+                    "detail": dispatch.message,
+                }
+            )
             if dispatch.dispatched and not self._event_bus.is_configured:
                 self._start_reply_notification_listener(getattr(context, "session", None))
             return (
@@ -273,6 +327,15 @@ class JarvisAssistant(Agent):
             )
 
         if decision.route == ExecutionRoute.WORKSPACE_MCP:
+            await self._emit_hud_event(
+                {
+                    "type": "task_routed",
+                    "instruction": instruction,
+                    "route": decision.route.value,
+                    "prompt": decision.refined_prompt,
+                    "detail": "Executing via Google Workspace MCP tools.",
+                }
+            )
             return (
                 "ROUTE=WORKSPACE_MCP. Handle this directly using your connected Google Workspace "
                 f"MCP tools (Gmail, Calendar, Drive, Docs, Tasks) for: {decision.refined_prompt}"
@@ -282,8 +345,27 @@ class JarvisAssistant(Agent):
             result = await self._web_search_gateway.search(
                 decision.refined_prompt, vault=VaultScope.PERSONAL
             )
+            await self._emit_hud_event(
+                {
+                    "type": "task_completed",
+                    "source": "google_search",
+                    "instruction": instruction,
+                    "route": decision.route.value,
+                    "spoken_summary": result.to_spoken_summary(),
+                    "full_body": result.to_spoken_summary(),
+                }
+            )
             return result.to_spoken_summary()
 
+        await self._emit_hud_event(
+            {
+                "type": "task_routed",
+                "instruction": instruction,
+                "route": decision.route.value,
+                "prompt": decision.refined_prompt,
+                "detail": "Handling via Personal Local Vault.",
+            }
+        )
         return (
             "ROUTE=LOCAL_VAULT. Use read_morning_newspaper or save_quick_note to handle: "
             f"{decision.refined_prompt}"
@@ -402,6 +484,7 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
         turn_detection=TurnDetector(),
     )
     assistant.attach_session(session)
+    assistant.attach_room(ctx.room)
     assistant.start_realtime_event_subscriber()
 
     ctx.add_shutdown_callback(assistant.close_background_tasks)

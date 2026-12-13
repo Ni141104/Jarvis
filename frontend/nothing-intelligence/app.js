@@ -577,6 +577,117 @@ async function loadClientConfig() {
   }
 }
 
+function handleHudDataEvent(msg) {
+  if (!msg || typeof msg !== "object" || !msg.type) return;
+
+  if (msg.type === "task_dispatched" || msg.type === "task_routed" || msg.type === "task_gate") {
+    const instruction = String(msg.instruction || msg.prompt || "Voice task").trim();
+    const route = String(msg.route || "gemini_desktop");
+    const prompt = String(msg.prompt || instruction).trim();
+    const eng = inferEngineMeta(route, instruction);
+
+    let mission = appState.missions.find(
+      (m) =>
+        (m.status === "running" || m.status === "gate") &&
+        (m.instruction.toLowerCase() === instruction.toLowerCase() ||
+          (m.checkpoints[2] && m.checkpoints[2].prompt.toLowerCase() === prompt.toLowerCase()))
+    );
+    if (!mission) {
+      mission = createMission({
+        instruction,
+        route,
+        origin: "VOICE CORE",
+        correlationId: msg.correlation_id || null,
+      });
+    }
+
+    if (msg.type === "task_gate") {
+      mission.status = "gate";
+      updateCheckpoint(mission, 1, {
+        status: "gate",
+        durationSec: 0.2,
+        subtitle: "Confirmation required",
+        requiresConfirmation: true,
+        prompt,
+        traceLine: msg.detail || "Safety gate triggered — say yes or tap Approve.",
+      });
+      appendEvent("SAFETY GATE", instruction);
+      return;
+    }
+
+    updateCheckpoint(mission, 1, {
+      status: "done",
+      durationSec: 0.2,
+      subtitle: `Routed -> ${eng.title}`,
+      prompt,
+      traceLine: `Orchestrator routed voice command -> ${eng.engine}.`,
+    });
+
+    if (route === "gemini_desktop") {
+      updateCheckpoint(mission, 2, {
+        status: "active",
+        subtitle: "Running on MacBook...",
+        prompt,
+        traceLine: msg.detail || "Dispatched to Antigravity CLI (agy).",
+      });
+      updateCheckpoint(mission, 3, {
+        status: "active",
+        subtitle: "Awaiting MCP reply",
+        traceLine: "Listening for publish_kairos_notification on Supabase RTDB.",
+      });
+    } else {
+      mission.status = "done";
+      updateCheckpoint(mission, 2, {
+        status: "done",
+        durationSec: 0.5,
+        subtitle: "Executed via Voice",
+        prompt,
+        traceLine: msg.detail || `Handled directly by ${eng.engine}.`,
+      });
+      updateCheckpoint(mission, 3, { status: "done", durationSec: 0.1, subtitle: "Synced" });
+      updateCheckpoint(mission, 4, { status: "done", durationSec: 0.1, subtitle: "Spoken on Phone" });
+    }
+    appendEvent("VOICE TASK", instruction);
+    return;
+  }
+
+  if (msg.type === "task_completed" && msg.spoken_summary) {
+    const summary = String(msg.spoken_summary);
+    const full = String(msg.full_body || summary);
+    const mission =
+      appState.missions.find((m) => msg.correlation_id && m.correlationId === msg.correlation_id) ||
+      appState.missions.find((m) => m.status === "running");
+
+    if (mission) {
+      const elapsed = Math.max(0.4, (Date.now() - mission.startedAt) / 1000);
+      mission.status = "done";
+      updateCheckpoint(mission, 1, { status: "done", durationSec: 0.2 });
+      updateCheckpoint(mission, 2, {
+        status: "done",
+        durationSec: elapsed,
+        subtitle: "Completed via MCP",
+        traceLine: `Completed in ${elapsed.toFixed(1)}s (source=${msg.source || "antigravity_cli"}).`,
+        output: full,
+      });
+      updateCheckpoint(mission, 3, {
+        status: "done",
+        durationSec: 0.1,
+        subtitle: "Published -> responses",
+        traceLine: "Relayed over LiveKit DataChannel + Supabase RTDB.",
+      });
+      updateCheckpoint(mission, 4, {
+        status: "done",
+        durationSec: 0.1,
+        subtitle: "Spoken on Phone",
+        traceLine: "Kairos announced result on Nothing Phone.",
+        output: summary,
+      });
+      pulseHaptic([18, 45, 18]);
+    }
+    appendEvent(String(msg.source || "KAIROS").toUpperCase(), summary);
+  }
+}
+
 function handleRealtimeRecord(cfg, record) {
   if (record.topic === cfg.mac_status_topic) {
     appendEvent("MAC RELAY", record.spoken_summary || "MacBook Edge Worker online.");
@@ -777,6 +888,16 @@ async function toggleVoiceSession() {
         if (track.mediaStreamTrack) {
           attachAudioAnalyser(track.mediaStreamTrack);
         }
+      }
+    });
+    room.on(window.LivekitClient.RoomEvent.DataReceived, (payload, _participant, _kind, topic) => {
+      if (topic && topic !== "kairos-hud") return;
+      try {
+        const raw = new TextDecoder().decode(payload);
+        const msg = JSON.parse(raw);
+        handleHudDataEvent(msg);
+      } catch {
+        // ignore non-HUD binary packets
       }
     });
     room.on(window.LivekitClient.RoomEvent.Disconnected, () => {
