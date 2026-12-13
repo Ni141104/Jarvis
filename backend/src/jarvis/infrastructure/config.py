@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     jarvis_stt_model: str = "deepgram/nova-3:multi"
     jarvis_llm_model: str = "openai/gpt-4.1-mini"
     jarvis_tts_model: str = "cartesia/sonic-3:9626c31c-bec5-4cca-baa8-f8ba9e84c8bc"
+    jarvis_tts_speed: float = 0.88
 
     # Direct AI provider keys (optional; Gemini Desktop / Mac Relay avoids API rate limits)
     google_api_key: str = ""

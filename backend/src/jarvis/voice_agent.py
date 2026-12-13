@@ -8,7 +8,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from livekit import agents
-from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool, room_io
+from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool, inference, room_io
 from livekit.agents.inference import TurnDetector
 from livekit.plugins import silero
 
@@ -146,20 +146,30 @@ class JarvisAssistant(Agent):
 
     async def _speak_summary(self, summary: str, *, source: str) -> None:
         target_session = self._agent_session
-        if not summary or target_session is None:
+        cleaned = (summary or "").strip()
+        if not cleaned or target_session is None:
             return
         try:
-            speech_handle = target_session.generate_reply(
-                instructions=(
-                    f"An update just arrived from {source}. Speak this summary directly and "
-                    f"naturally to Nikhil in 1-2 short sentences without calling any tools: {summary}"
-                ),
-                tool_choice="none",
-            )
+            if hasattr(target_session, "say"):
+                speech_handle = target_session.say(
+                    cleaned,
+                    allow_interruptions=True,
+                    add_to_chat_ctx=True,
+                )
+            else:
+                speech_handle = target_session.generate_reply(
+                    instructions=(
+                        f"An update just arrived from {source}. Speak this summary directly and "
+                        f"naturally to Nikhil in 1-2 short sentences without calling any tools: {cleaned}"
+                    ),
+                    tool_choice="none",
+                )
             if inspect.isawaitable(speech_handle):
                 await speech_handle
         except RuntimeError as exc:
             logger.info("Skipping spoken summary because voice session already closed: %s", exc)
+        except Exception as exc:
+            logger.warning("Failed to speak summary from %s: %s", source, exc)
 
     def start_realtime_event_subscriber(self) -> None:
         """Start one persistent Supabase Realtime topic subscriber for this voice session."""
@@ -173,16 +183,21 @@ class JarvisAssistant(Agent):
                 async for event in self._event_bus.subscribe(
                     self._realtime_topic, vault=VaultScope.PERSONAL
                 ):
-                    await self._emit_hud_event(
-                        {
-                            "type": "task_completed",
-                            "source": event.source,
-                            "spoken_summary": event.spoken_summary,
-                            "full_body": event.full_body or event.spoken_summary,
-                            "correlation_id": event.correlation_id or event.id,
-                        }
-                    )
-                    await self._speak_summary(event.spoken_summary, source=event.source)
+                    try:
+                        await self._emit_hud_event(
+                            {
+                                "type": "task_completed",
+                                "source": event.source,
+                                "spoken_summary": event.spoken_summary,
+                                "full_body": event.full_body or event.spoken_summary,
+                                "correlation_id": event.correlation_id or event.id,
+                            }
+                        )
+                        await self._speak_summary(event.spoken_summary, source=event.source)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.warning("Error delivering Realtime event %s: %s", event.id, exc)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -525,6 +540,22 @@ def build_voice_room_options() -> room_io.RoomOptions:
     return room_io.RoomOptions(audio_input=audio_input)
 
 
+def build_tts_engine(settings: Any) -> Any:
+    """Build LiveKit Inference TTS with calibrated speaking speed for clear English comprehension."""
+    raw_model = str(settings.jarvis_tts_model or "").strip()
+    speed = max(0.6, min(1.5, float(getattr(settings, "jarvis_tts_speed", 0.88))))
+    if raw_model.startswith("cartesia/"):
+        model_id, _, voice_id = raw_model.partition(":")
+        kwargs: dict[str, Any] = {
+            "language": "en",
+            "extra_kwargs": {"speed": speed},
+        }
+        if voice_id:
+            kwargs["voice"] = voice_id
+        return inference.TTS(model_id, **kwargs)
+    return raw_model
+
+
 server = AgentServer()
 
 
@@ -555,7 +586,7 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
     session = AgentSession(
         stt=settings.jarvis_stt_model,
         llm=settings.jarvis_llm_model,
-        tts=settings.jarvis_tts_model,
+        tts=build_tts_engine(settings),
         vad=build_focused_vad(),
         turn_detection=TurnDetector(),
         preemptive_generation=True,
@@ -568,7 +599,6 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
     )
     assistant.attach_session(session)
     assistant.attach_room(ctx.room)
-    assistant.start_realtime_event_subscriber()
 
     ctx.add_shutdown_callback(assistant.close_background_tasks)
 
@@ -577,6 +607,7 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
         agent=assistant,
         room_options=build_voice_room_options(),
     )
+    assistant.start_realtime_event_subscriber()
 
     await session.generate_reply(
         instructions=(

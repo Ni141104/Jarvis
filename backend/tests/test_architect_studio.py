@@ -146,3 +146,30 @@ def test_build_voice_room_options_uses_bvc_when_plugin_installed(monkeypatch: An
     monkeypatch.setattr(voice_agent, "noise_cancellation", None)
     fallback_opts = voice_agent.build_voice_room_options()
     assert fallback_opts.audio_input.noise_cancellation is None
+
+
+async def test_speak_summary_prefers_direct_session_say() -> None:
+    spoken_calls: list[tuple[str, bool, bool]] = []
+
+    class _SaySession:
+        def say(self, text: str, *, allow_interruptions: bool = True, add_to_chat_ctx: bool = True) -> None:
+            spoken_calls.append((text, allow_interruptions, add_to_chat_ctx))
+
+    assistant = JarvisAssistant()
+    assistant.attach_session(_SaySession())  # type: ignore[arg-type]
+    await assistant._speak_summary("Mumbai is 29 degrees and clear.", source="antigravity_cli")
+    assert spoken_calls == [("Mumbai is 29 degrees and clear.", True, True)]
+
+
+def test_build_tts_engine_applies_configured_cartesia_speed() -> None:
+    from jarvis.infrastructure.config import Settings
+    from jarvis.voice_agent import build_tts_engine
+
+    settings = Settings(
+        jarvis_tts_model="cartesia/sonic-3:9626c31c-bec5-4cca-baa8-f8ba9e84c8bc",
+        jarvis_tts_speed=0.85,
+    )
+    tts = build_tts_engine(settings)
+    assert tts._opts.model == "cartesia/sonic-3"
+    assert tts._opts.voice == "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc"
+    assert tts._opts.extra_kwargs["speed"] == 0.85
