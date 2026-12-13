@@ -113,6 +113,118 @@ class SupabaseRealtimeEventBus:
             created_at=str(row.get("created_at", event.created_at)),
         )
 
+    async def list_recent_events(
+        self,
+        *,
+        topic: str = "",
+        limit: int = 15,
+        vault: VaultScope = VaultScope.PERSONAL,
+    ) -> list[KairosEvent]:
+        """Fetch recent personal-vault events from Supabase PostgREST ordered newest-first."""
+        if vault == VaultScope.COMPANY:
+            raise VaultBoundaryViolationError(
+                "Company vault events cannot be queried from personal Supabase Realtime."
+            )
+        if not self.is_configured:
+            raise RuntimeError(
+                "Supabase Realtime is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in backend/.env."
+            )
+
+        clamped_limit = max(1, min(int(limit), 50))
+        params: dict[str, str] = {
+            "vault": f"eq.{vault.value}",
+            "order": "created_at.desc",
+            "limit": str(clamped_limit),
+        }
+        cleaned_topic = topic.strip()
+        if cleaned_topic:
+            params["topic"] = f"eq.{cleaned_topic}"
+
+        if self._http_client is not None:
+            response = await self._http_client.get(
+                self._rest_endpoint(), headers=self._headers(), params=params
+            )
+        else:
+            timeout = httpx.Timeout(connect=5.0, read=self._timeout_seconds, write=5.0, pool=5.0)
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response = await client.get(
+                    self._rest_endpoint(), headers=self._headers(), params=params
+                )
+
+        response.raise_for_status()
+        rows = response.json()
+        if not isinstance(rows, list):
+            return []
+
+        events: list[KairosEvent] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            events.append(
+                KairosEvent(
+                    id=str(row.get("id", "")),
+                    correlation_id=row.get("correlation_id"),
+                    vault=VaultScope(row.get("vault", vault.value)),
+                    topic=str(row.get("topic", "")),
+                    source=str(row.get("source", "unknown")),
+                    spoken_summary=str(row.get("spoken_summary", "")),
+                    full_body=str(row.get("full_body") or ""),
+                    created_at=str(row.get("created_at", "")),
+                )
+            )
+        return events
+
+    async def check_health(
+        self,
+        *,
+        vault: VaultScope = VaultScope.PERSONAL,
+    ) -> dict[str, object]:
+        """Check Supabase PostgREST connectivity and fetch latest Mac Relay heartbeat."""
+        if vault == VaultScope.COMPANY:
+            raise VaultBoundaryViolationError(
+                "Company vault cannot check personal Supabase health."
+            )
+        if not self.is_configured:
+            return {
+                "configured": False,
+                "ok": False,
+                "table": self._table,
+                "error": "Supabase URL or API key is not configured.",
+            }
+
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        try:
+            heartbeats = await self.list_recent_events(
+                topic="mac_status", limit=1, vault=vault
+            )
+            elapsed_ms = round((loop.time() - started) * 1000.0, 1)
+            latest_hb = heartbeats[0] if heartbeats else None
+            return {
+                "configured": True,
+                "ok": True,
+                "table": self._table,
+                "latency_ms": elapsed_ms,
+                "latest_mac_status": (
+                    {
+                        "created_at": latest_hb.created_at,
+                        "source": latest_hb.source,
+                        "spoken_summary": latest_hb.spoken_summary,
+                    }
+                    if latest_hb
+                    else None
+                ),
+            }
+        except Exception as exc:
+            elapsed_ms = round((loop.time() - started) * 1000.0, 1)
+            return {
+                "configured": True,
+                "ok": False,
+                "table": self._table,
+                "latency_ms": elapsed_ms,
+                "error": str(exc),
+            }
+
     @staticmethod
     def build_join_payload(
         *,

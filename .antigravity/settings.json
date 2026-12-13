@@ -1,13 +1,19 @@
 {
   "permissions": {
     "allow": [
-      "mcp(kairos-supabase-notifier/*)"
+      "mcp(kairos-supabase-notifier/*)",
+      "mcp(kairos-ops/*)"
     ]
   },
   "mcpServers": {
     "kairos-supabase-notifier": {
       "command": "/Users/nikhilprajapati/Desktop/Jarvis/backend/.venv/bin/python",
       "args": ["-m", "jarvis.mcp_server"],
+      "cwd": "/Users/nikhilprajapati/Desktop/Jarvis/backend"
+    },
+    "kairos-ops": {
+      "command": "/Users/nikhilprajapati/Desktop/Jarvis/backend/.venv/bin/python",
+      "args": ["-m", "jarvis.ops_mcp_server"],
       "cwd": "/Users/nikhilprajapati/Desktop/Jarvis/backend"
     }
   }

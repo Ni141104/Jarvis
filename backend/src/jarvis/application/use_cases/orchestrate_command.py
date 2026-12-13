@@ -97,9 +97,12 @@ class OrchestrateCommandUseCase:
             refined = (
                 f"Task dispatched by Kairos (working directory: {self._repo_path}):\n"
                 f"{cleaned}\n\n"
-                "Follow AGENTS.md and project_jarvis_global_engineering_standards.md, "
-                "run pytest to verify any code changes, and keep changes on a safe branch "
-                "unless explicitly told otherwise."
+                "Follow AGENTS.md and project_jarvis_global_engineering_standards.md. "
+                "Use `kairos-ops` (`tail_mac_relay_logs`, `get_livekit_status`, `git_status_and_diff`) "
+                "and `kairos-supabase-notifier` (`query_failed_events`, `query_recent_events`, "
+                "`check_supabase_health`) when diagnosing issues. Never read or stage `.env` or secrets. "
+                "For code changes, run pytest and call `prepare_release` to commit and request Nikhil's "
+                "push confirmation—never run raw `git push` directly."
             )
             return OrchestrationDecision(
                 route=ExecutionRoute.GEMINI_DESKTOP,

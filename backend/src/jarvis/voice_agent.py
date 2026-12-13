@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - installed in LiveKit Cloud Docker imag
     noise_cancellation = None
 
 from jarvis.application.use_cases.orchestrate_command import OrchestrateCommandUseCase
+from jarvis.domain.entities.events import KairosEvent
 from jarvis.domain.gateways.protocols import DesktopHandGateway, EventBusGateway, WebSearchGateway
 from jarvis.domain.value_objects.architecture import parse_and_normalize_blueprint
 from jarvis.domain.value_objects.orchestration import ExecutionRoute
@@ -100,6 +101,7 @@ class JarvisAssistant(Agent):
         self._reply_watcher_task: asyncio.Task[None] | None = None
         self._realtime_sub_task: asyncio.Task[None] | None = None
         self._background_dispatch_tasks: set[asyncio.Task[None]] = set()
+        self._latest_pending_release: dict[str, Any] | None = None
         super().__init__(
             instructions=(
                 "You are Kairos (JARVIS), Nikhil's personal AI assistant running on his MacBook and "
@@ -109,11 +111,16 @@ class JarvisAssistant(Agent):
                 "Follow this strict 3-tier routing guardrail: "
                 "TIER 1 (Simple Q&A, quick explanations, status checks, or casual chat): Answer directly "
                 "in voice with NO tool calls and NEVER generate an architecture blueprint. "
-                "TIER 2 (Actionable coding, web search, Google Workspace, or vault tasks): Call "
+                "TIER 2 (Actionable coding, self-healing, web search, Google Workspace, or vault tasks): Call "
                 "route_and_execute so your orchestrator routes each task cleanly—if it dispatches "
                 "asynchronously to Antigravity, tell Nikhil briefly you're on it and NEVER immediately "
                 "call read_gemini_desktop_reply because results arrive over Supabase Realtime; for "
                 "Workspace tasks use your connected MCP tools; for briefings/notes use local vault tools. "
+                "DIRECT GIT PUSH & DEPLOY: When a prepared commit is ready or Nikhil asks to push "
+                "changes to GitHub (and optionally deploy LiveKit), ALWAYS confirm the commit/branch "
+                "with him first if he hasn't just explicitly confirmed, then call approve_and_push_release "
+                "with confirmed=true so the MacBook Relay pushes deterministically without bouncing "
+                "back through Antigravity. "
                 "TIER 3 (Holographic Architect Studio): Call design_architecture_blueprint ONLY when "
                 "Nikhil explicitly asks to architect a system, design a new multi-step feature flow, "
                 "compare architectural trade-offs/options, or says 'show me the flow', 'project the "
@@ -184,6 +191,16 @@ class JarvisAssistant(Agent):
                     self._realtime_topic, vault=VaultScope.PERSONAL
                 ):
                     try:
+                        pending_release = self._extract_pending_release(event.full_body)
+                        if pending_release is not None:
+                            self._latest_pending_release = pending_release
+                            await self._emit_hud_event(
+                                {
+                                    "type": "release_ready",
+                                    "release": pending_release,
+                                    "spoken_summary": event.spoken_summary,
+                                }
+                            )
                         await self._emit_hud_event(
                             {
                                 "type": "task_completed",
@@ -506,6 +523,91 @@ class JarvisAssistant(Agent):
             f"{len(blueprint.decisions)} decision options, and {len(blueprint.phases)} build phases."
             f"{rec_note} Summarize the recommendation for Nikhil in 2 short sentences and let him "
             "know he can inspect the flow, switch options, or tap Build This In Repo on his phone."
+        )
+
+    @staticmethod
+    def _extract_pending_release(full_body: str) -> dict[str, Any] | None:
+        raw = (full_body or "").strip()
+        if not raw.startswith("{"):
+            return None
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        if isinstance(parsed, dict) and parsed.get("type") == "pending_release":
+            return parsed
+        return None
+
+    @function_tool()
+    async def approve_and_push_release(
+        self,
+        context: RunContext,
+        commit_sha: str = "",
+        branch: str = "main",
+        deploy_livekit: bool = False,
+        confirmed: bool = False,
+    ) -> str:
+        """Directly trigger deterministic `git push` (and optional `lk agent deploy`) on Nikhil's MacBook after his explicit confirmation."""
+        pending = self._latest_pending_release or {}
+        target_sha = commit_sha.strip() or str(pending.get("commit_sha", "")).strip()
+        target_branch = branch.strip() or str(pending.get("branch", "main")).strip() or "main"
+        should_deploy_lk = bool(deploy_livekit or pending.get("deploy_livekit", False))
+
+        if not confirmed:
+            sha_note = f" commit {target_sha}" if target_sha else " the latest local commit"
+            deploy_note = " and deploy the LiveKit voice agent" if should_deploy_lk else ""
+            await self._emit_hud_event(
+                {
+                    "type": "task_gate",
+                    "instruction": f"Push{sha_note} to {target_branch}{deploy_note}",
+                    "route": "git_push_deploy",
+                    "detail": "Awaiting Nikhil's explicit confirmation before pushing.",
+                }
+            )
+            return (
+                f"Confirmation required before pushing{sha_note} to {target_branch}{deploy_note}. "
+                "Ask Nikhil to confirm, then call approve_and_push_release again with confirmed=true."
+            )
+
+        if not self._event_bus.is_configured:
+            return (
+                "Supabase Realtime is not configured, so I cannot send the push command to "
+                "your MacBook Edge Worker."
+            )
+
+        settings = get_settings()
+        payload = {
+            "action": "git_push_deploy",
+            "commit_sha": target_sha,
+            "branch": target_branch,
+            "deploy_livekit": should_deploy_lk,
+            "approved_by": "nikhil_voice",
+        }
+        published = await self._event_bus.publish(
+            KairosEvent(
+                topic=settings.supabase_mac_tasks_topic,
+                source="kairos_voice",
+                spoken_summary=(
+                    f"Approved git push for {target_sha or 'HEAD'} on {target_branch}"
+                    + (" + LiveKit deploy" if should_deploy_lk else "")
+                ),
+                full_body=json.dumps(payload, ensure_ascii=False),
+                vault=VaultScope.PERSONAL,
+            )
+        )
+        self._latest_pending_release = None
+        await self._emit_hud_event(
+            {
+                "type": "task_dispatched",
+                "instruction": f"Push {target_sha or 'HEAD'} to {target_branch}",
+                "route": "git_push_deploy",
+                "detail": f"Deterministic push queued (event {published.id[:8]}).",
+            }
+        )
+        deploy_note = " and deploy LiveKit" if should_deploy_lk else ""
+        return (
+            f"Sent deterministic push command for {target_sha or 'HEAD'} to {target_branch}{deploy_note} "
+            "to your MacBook Relay. Tell Nikhil briefly that you're pushing now and will confirm once it finishes."
         )
 
     @function_tool()

@@ -42,9 +42,17 @@ class AntigravityCliHand:
             return cleaned
         return (
             f"{cleaned}\n\n"
-            f"When finished, call the `publish_kairos_notification` MCP tool with "
-            f'topic="{self._realtime_topic}", source="antigravity_cli", and a concise '
-            f"2-sentence `spoken_summary` so Kairos pushes the result directly to Supabase Realtime."
+            "Available MCP tools in this workspace:\n"
+            "- `kairos-supabase-notifier`: `query_recent_events`, `query_failed_events`, "
+            "`check_supabase_health`, and `publish_kairos_notification`.\n"
+            "- `kairos-ops`: `tail_mac_relay_logs`, `get_livekit_status`, `git_status_and_diff`, "
+            "and `prepare_release`.\n"
+            "Rules: Never read or commit `.env` or secret files. Never run raw `git push` directly—"
+            "after editing code and verifying tests, call `prepare_release` (which runs pytest, "
+            "commits safely, and asks Nikhil to confirm so Kairos pushes deterministically). "
+            f"When finished (if you did not already call `prepare_release`), call "
+            f'`publish_kairos_notification` with topic="{self._realtime_topic}", '
+            f'source="antigravity_cli", and a concise 2-sentence `spoken_summary`.'
         )
 
     def build_command(self, full_prompt: str) -> list[str]:
