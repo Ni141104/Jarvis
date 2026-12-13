@@ -2,61 +2,174 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/styles.css" />
-  <title>NOTHING INTELLIGENCE - KAIROS</title>
+  <title>NOTHING INTELLIGENCE - KAIROS HUD</title>
   <script src="/livekit-client.umd.min.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <main class="shell">
-    <header>
+  <div class="holo-backdrop" aria-hidden="true">
+    <div class="holo-grid"></div>
+    <div class="holo-scanlines"></div>
+    <div class="holo-vignette"></div>
+  </div>
+
+  <main class="hud-shell">
+    <!-- TOP TELEMETRY BAR -->
+    <header class="hud-header">
       <div class="brand">
         <span id="cloudDot" class="dot"></span>
-        <span>NOTHING INTELLIGENCE</span>
-      </div>
-      <div class="pills">
-        <span id="modePill" class="pill">INIT</span>
-        <span id="macPill" class="pill">MAC</span>
+        <div class="brand-text">
+          <span class="brand-main">NOTHING INTELLIGENCE</span>
+          <span class="brand-sub">KAIROS · HOLOGRAM OS</span>
+        </div>
       </div>
     </header>
 
-    <section class="orb-card">
-      <button id="voiceOrb" class="orb-btn" type="button">
-        <span class="orb-title" id="orbLabel">KAIROS</span>
-        <span class="orb-sub" id="orbSub">TAP TO TALK</span>
-      </button>
-      <div id="statusLine" class="status-line">Connecting to Cloud Kairos...</div>
-    </section>
+    <div class="hud-workspace">
+      <!-- LEFT / TOP PANEL: ARC REACTOR + COMMAND COMPOSER -->
+      <section class="core-column">
+        <section class="reactor-panel">
+          <div class="hud-corner tl"></div>
+          <div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div>
+          <div class="hud-corner br"></div>
 
-    <form id="commandForm" class="composer">
-      <input id="commandInput" type="text" placeholder="Command Kairos or MacBook Gemini Desktop..." autocomplete="off" />
-      <button type="submit">SEND</button>
-    </form>
+          <div class="telemetry-strip">
+            <span id="regionBadge">AP-SOUTH</span>
+            <span id="wsStatus">WS: OFF</span>
+            <span id="activeCount">0 ACTIVE</span>
+          </div>
 
-    <div class="chips">
-      <button class="chip" type="button" data-cmd="Check my unread emails in Gmail">GMAIL</button>
-      <button class="chip" type="button" data-cmd="What meetings are on my calendar today?">CALENDAR</button>
-      <button class="chip" type="button" data-cmd="Search the web for today's Mumbai weather">WEATHER</button>
-      <button class="chip" type="button" data-cmd="Read my morning newspaper">BRIEFING</button>
+          <div class="reactor-stage">
+            <canvas id="reactorCanvas" width="320" height="320" aria-hidden="true"></canvas>
+            <button id="voiceOrb" class="orb-btn" type="button" aria-label="Toggle Kairos voice session">
+              <span class="orb-core-ring"></span>
+              <span class="orb-title" id="orbLabel">KAIROS</span>
+              <span class="orb-sub" id="orbSub">TAP TO TALK</span>
+            </button>
+          </div>
+
+          <div id="statusLine" class="status-line">Initializing Kairos Hologram Link...</div>
+        </section>
+
+        <form id="commandForm" class="composer">
+          <span class="composer-prefix" aria-hidden="true">&gt;_</span>
+          <input
+            id="commandInput"
+            type="text"
+            placeholder="Give Kairos an instruction..."
+            autocomplete="off"
+          />
+          <button type="submit" class="send-btn">DISPATCH</button>
+        </form>
+
+        <div class="chips" aria-label="Quick commands">
+          <button class="chip" type="button" data-cmd="Update the Jarvis codebase to add a daily health check">CODEBASE</button>
+          <button class="chip" type="button" data-cmd="Search the web for today's Mumbai weather">WEATHER</button>
+          <button class="chip" type="button" data-cmd="Check my unread emails in Gmail">GMAIL</button>
+          <button class="chip" type="button" data-cmd="What meetings are on my calendar today?">CALENDAR</button>
+          <button class="chip" type="button" data-cmd="Read my morning newspaper">BRIEFING</button>
+        </div>
+      </section>
+
+      <!-- RIGHT / BOTTOM PANEL: HOLOGRAM ROAD PIPELINE + LIVE STREAM -->
+      <section class="pipeline-column">
+        <section class="pipeline-panel">
+          <div class="hud-corner tl"></div>
+          <div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div>
+          <div class="hud-corner br"></div>
+
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <span class="pulse-bar"></span>
+              <span class="panel-title">EXECUTION HIGHWAY</span>
+            </div>
+            <div class="panel-actions">
+              <button id="viewModeBtn" class="mini-btn" type="button">ALL LANES</button>
+            </div>
+          </div>
+
+          <!-- MULTI-INSTRUCTION MISSION SWITCHER -->
+          <div id="missionTabs" class="mission-tabs" role="tablist" aria-label="Active instruction pipelines"></div>
+
+          <!-- GLOWING ROAD WITH CHECKPOINTS -->
+          <div id="pipelineViewport" class="pipeline-viewport"></div>
+        </section>
+
+        <section class="feed-panel">
+          <div class="panel-head">
+            <span class="panel-title">NEURAL STREAM</span>
+            <span id="streamCount" class="muted-tag">LIVE</span>
+          </div>
+          <div id="eventList" class="event-list">
+            <div class="event-item">
+              <div class="event-meta"><span>SYSTEM</span><span>READY</span></div>
+              <div class="event-text">Hologram HUD online. Tap the Arc Reactor to speak or dispatch an instruction to light up the execution highway.</div>
+            </div>
+          </div>
+        </section>
+      </section>
     </div>
+  </main>
 
-    <section class="feed">
-      <div class="feed-head">
-        <span>REALTIME STREAM</span>
-        <span id="wsStatus">WS: OFF</span>
-      </div>
-      <div id="eventList">
-        <div class="event-item">
-          <div class="event-meta"><span>SYSTEM</span><span>READY</span></div>
-          <div class="event-text">Nothing Intelligence is ready. Tap the Kairos orb to talk or dispatch a task to your MacBook.</div>
+  <!-- HOLOGRAM CHECKPOINT PROJECTION MODAL -->
+  <div id="holoModal" class="holo-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div id="holoBackdrop" class="holo-modal-backdrop"></div>
+    <article class="holo-sheet">
+      <div class="holo-laser" aria-hidden="true"></div>
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+
+      <header class="sheet-header">
+        <div id="modalEmblem" class="sheet-emblem"></div>
+        <div class="sheet-heading">
+          <div class="sheet-eyebrow">
+            <span id="modalMissionId">M-01</span>
+            <span class="sep">/</span>
+            <span id="modalStepNum">CHECKPOINT 03</span>
+          </div>
+          <h2 id="modalTitle" class="sheet-title">ANTIGRAVITY CLI</h2>
+          <div class="sheet-badges">
+            <span id="modalStatus" class="status-badge">ACTIVE</span>
+            <span id="modalDuration" class="meta-badge">0.0s</span>
+            <span id="modalEngine" class="meta-badge">agy + MCP</span>
+          </div>
+        </div>
+        <button id="modalCloseBtn" class="close-btn" type="button" aria-label="Close hologram inspector">&times;</button>
+      </header>
+
+      <div class="sheet-body">
+        <div class="sheet-block">
+          <div class="block-label">INSTRUCTION / PROMPT PAYLOAD</div>
+          <pre id="modalPrompt" class="code-box"></pre>
+        </div>
+
+        <div class="sheet-block">
+          <div class="block-label">WORKFLOW TELEMETRY</div>
+          <ul id="modalTrace" class="trace-list"></ul>
+        </div>
+
+        <div id="modalOutputBlock" class="sheet-block hidden">
+          <div class="block-label">OUTPUT / SPOKEN SUMMARY</div>
+          <div id="modalOutput" class="output-box"></div>
         </div>
       </div>
-    </section>
-  </main>
+
+      <footer class="sheet-footer">
+        <button id="modalApproveBtn" class="action-btn approve hidden" type="button">APPROVE &amp; EXECUTE</button>
+        <button id="modalReplayBtn" class="action-btn secondary hidden" type="button">SPEAK SUMMARY</button>
+        <button id="modalDismissBtn" class="action-btn primary" type="button">CLOSE PROJECTION</button>
+      </footer>
+    </article>
+  </div>
 
   <div id="audioContainer" style="display:none;"></div>
 </body>
