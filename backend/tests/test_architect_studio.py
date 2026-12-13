@@ -165,11 +165,15 @@ def test_build_tts_engine_applies_configured_cartesia_speed() -> None:
     from jarvis.infrastructure.config import Settings
     from jarvis.voice_agent import build_tts_engine
 
+    default_settings = Settings(_env_file=None)
+    assert "4459a9a5-69d6-4680-b970-e13dc51845b6" in default_settings.jarvis_tts_model
+    assert default_settings.jarvis_tts_speed == 0.88
+
     settings = Settings(
-        jarvis_tts_model="cartesia/sonic-3:9626c31c-bec5-4cca-baa8-f8ba9e84c8bc",
+        jarvis_tts_model="cartesia/sonic-3.6:4459a9a5-69d6-4680-b970-e13dc51845b6",
         jarvis_tts_speed=0.85,
     )
     tts = build_tts_engine(settings)
-    assert tts._opts.model == "cartesia/sonic-3"
-    assert tts._opts.voice == "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc"
+    assert tts._opts.model == "cartesia/sonic-3.6"
+    assert tts._opts.voice == "4459a9a5-69d6-4680-b970-e13dc51845b6"
     assert tts._opts.extra_kwargs["speed"] == 0.85
