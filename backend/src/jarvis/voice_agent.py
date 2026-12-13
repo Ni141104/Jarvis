@@ -14,6 +14,7 @@ from livekit.plugins import silero
 
 from jarvis.application.use_cases.orchestrate_command import OrchestrateCommandUseCase
 from jarvis.domain.gateways.protocols import DesktopHandGateway, EventBusGateway, WebSearchGateway
+from jarvis.domain.value_objects.architecture import parse_and_normalize_blueprint
 from jarvis.domain.value_objects.orchestration import ExecutionRoute
 from jarvis.domain.value_objects.vault import VaultScope
 from jarvis.infrastructure.config import get_settings
@@ -100,15 +101,20 @@ class JarvisAssistant(Agent):
                 "Nothing Phone 3a Lite. Speak naturally, warmly, and concisely—like a sharp "
                 "human friend and collaborator. Keep spoken replies to 1-3 short sentences unless "
                 "asked to read a full briefing, and avoid markdown bullets or raw URLs when speaking. "
-                "Always call route_and_execute for actionable user requests so your orchestrator "
-                "routes each use case cleanly: "
-                "(1) If the task requires live Google Web Search, coding, or deep synthesis, "
-                "route_and_execute dispatches it asynchronously in the background—tell Nikhil "
-                "briefly that you're on it and NEVER immediately call read_gemini_desktop_reply "
-                "because the result will arrive automatically over Supabase Realtime; "
-                "(2) If the task requires Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, "
-                "or Tasks), use your connected Google Workspace MCP tools directly; "
-                "(3) For morning briefings or quick notes, use your local vault tools."
+                "Follow this strict 3-tier routing guardrail: "
+                "TIER 1 (Simple Q&A, quick explanations, status checks, or casual chat): Answer directly "
+                "in voice with NO tool calls and NEVER generate an architecture blueprint. "
+                "TIER 2 (Actionable coding, web search, Google Workspace, or vault tasks): Call "
+                "route_and_execute so your orchestrator routes each task cleanly—if it dispatches "
+                "asynchronously to Antigravity, tell Nikhil briefly you're on it and NEVER immediately "
+                "call read_gemini_desktop_reply because results arrive over Supabase Realtime; for "
+                "Workspace tasks use your connected MCP tools; for briefings/notes use local vault tools. "
+                "TIER 3 (Holographic Architect Studio): Call design_architecture_blueprint ONLY when "
+                "Nikhil explicitly asks to architect a system, design a new multi-step feature flow, "
+                "compare architectural trade-offs/options, or says 'show me the flow', 'project the "
+                "blueprint', or 'architect mode'. For borderline technical questions, give a brief "
+                "2-sentence voice answer first and ask if he wants a visual blueprint on screen. "
+                "If he says 'just tell me quickly', stay voice-only."
             ),
             tools=list(extra_tools or []),
         )
@@ -441,6 +447,46 @@ class JarvisAssistant(Agent):
 
         await asyncio.to_thread(_append_note)
         return f"Saved your note: {cleaned}"
+
+    @function_tool()
+    async def design_architecture_blueprint(
+        self,
+        context: RunContext,
+        title: str,
+        summary: str,
+        nodes_json: str,
+        edges_json: str,
+        decisions_json: str,
+        phases_json: str,
+        implementation_prompt: str = "",
+        blueprint_id: str = "",
+    ) -> str:
+        """Project an interactive Holographic Architect Studio blueprint (flow graph, ADR options, and build plan) onto Nikhil's Nothing Phone. ONLY call for explicit system architecture, new feature flow design, or multi-option trade-off requests—NEVER for simple questions or single-step tasks."""
+        blueprint = parse_and_normalize_blueprint(
+            title=title,
+            summary=summary,
+            nodes_raw=nodes_json,
+            edges_raw=edges_json,
+            decisions_raw=decisions_json,
+            phases_raw=phases_json,
+            implementation_prompt=implementation_prompt,
+            blueprint_id=blueprint_id,
+        )
+        await self._emit_hud_event(
+            {
+                "type": "blueprint_created",
+                "blueprint": blueprint.model_dump(),
+            }
+        )
+        rec = next((d.title for d in blueprint.decisions if d.recommended), "")
+        rec_note = f" Recommended option: {rec}." if rec else ""
+        return (
+            f"Projected Holographic Architect Studio blueprint '{blueprint.title}' "
+            f"({blueprint.blueprint_id}) with {len(blueprint.nodes)} nodes, "
+            f"{len(blueprint.decisions)} decision options, and {len(blueprint.phases)} build phases."
+            f"{rec_note} Summarize the recommendation for Nikhil in 2 short sentences and let him "
+            "know he can inspect the flow, switch options, or tap Build This In Repo on his phone."
+        )
 
     @function_tool()
     async def google_search(self, context: RunContext, query: str) -> str:

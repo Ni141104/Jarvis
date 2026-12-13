@@ -1220,6 +1220,397 @@ html, body {
   color: #000000;
 }
 
+/* HOLOGRAPHIC ARCHITECT STUDIO */
+.blueprint-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(0, 240, 255, 0.14), rgba(0, 255, 156, 0.08)),
+    var(--panel);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.18);
+}
+
+.blueprint-dock-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.blueprint-dock-eyebrow {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--emerald);
+  text-transform: uppercase;
+}
+
+.blueprint-dock-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arch-sheet {
+  max-width: 560px;
+  max-height: 90dvh;
+}
+
+.arch-summary {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.arch-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--cyan-line);
+  background: rgba(0, 10, 18, 0.85);
+}
+
+.arch-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 7px 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.arch-tab.active {
+  color: #001219;
+  background: linear-gradient(135deg, var(--cyan), #00c4ff);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.35);
+}
+
+.arch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arch-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arch-pane.active {
+  display: flex;
+}
+
+.arch-flow-stage {
+  position: relative;
+  width: 100%;
+  min-height: 240px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 240, 255, 0.24);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(0, 240, 255, 0.12), transparent 65%),
+    rgba(1, 9, 15, 0.92);
+  padding: 10px;
+  overflow: hidden;
+}
+
+.arch-flow-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.arch-edge-path {
+  fill: none;
+  stroke: rgba(0, 240, 255, 0.55);
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+  animation: roadFlow 1.8s linear infinite;
+}
+
+.arch-edge-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.arch-node-group {
+  cursor: pointer;
+}
+
+.arch-node-rect {
+  fill: rgba(4, 16, 25, 0.95);
+  stroke: var(--cyan-line);
+  stroke-width: 1.5;
+  transition: all 0.2s ease;
+}
+
+.arch-node-group.layer-client .arch-node-rect { stroke: var(--cyan); }
+.arch-node-group.layer-edge .arch-node-rect { stroke: var(--amber); }
+.arch-node-group.layer-service .arch-node-rect { stroke: #38bdf8; }
+.arch-node-group.layer-data .arch-node-rect { stroke: var(--emerald); }
+.arch-node-group.layer-ai .arch-node-rect { stroke: #c084fc; }
+.arch-node-group.layer-external .arch-node-rect { stroke: #94a3b8; }
+
+.arch-node-group.selected .arch-node-rect {
+  fill: rgba(0, 240, 255, 0.16);
+  stroke: var(--cyan);
+  stroke-width: 2.2;
+}
+
+.arch-node-layer {
+  fill: var(--cyan);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.arch-node-title {
+  fill: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.arch-node-role {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.arch-node-inspector {
+  border-radius: 12px;
+  border: 1px solid rgba(0, 240, 255, 0.26);
+  background: rgba(2, 12, 20, 0.9);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.arch-inspector-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.arch-inspector-detail {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+/* ADR DECISION CARDS */
+.arch-decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.adr-card {
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(2, 11, 18, 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.adr-card.selected {
+  border-color: var(--emerald);
+  box-shadow: 0 0 20px rgba(0, 255, 156, 0.18);
+}
+
+.adr-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adr-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.adr-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.adr-pill {
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(123, 166, 180, 0.35);
+  color: var(--muted);
+}
+
+.adr-pill.rec {
+  border-color: var(--emerald);
+  color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
+.adr-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 440px) {
+  .adr-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+.adr-list-box {
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(0, 12, 20, 0.72);
+  border: 1px solid rgba(0, 240, 255, 0.12);
+}
+
+.adr-list-label {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.adr-list-label.pros { color: var(--emerald); }
+.adr-list-label.cons { color: var(--amber); }
+
+.adr-list {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.adr-select-btn {
+  align-self: flex-end;
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  border: 1px solid var(--cyan);
+  background: rgba(0, 240, 255, 0.1);
+  color: var(--cyan);
+}
+
+.adr-card.selected .adr-select-btn {
+  border-color: var(--emerald);
+  background: var(--emerald);
+  color: #001219;
+}
+
+/* BUILD PHASES */
+.arch-selected-note {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 255, 156, 0.35);
+  background: rgba(0, 255, 156, 0.08);
+  color: var(--emerald);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.arch-phases-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.phase-card {
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(2, 11, 18, 0.86);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.phase-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phase-step {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #001219;
+  background: var(--cyan);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.phase-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.phase-tasks {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.phase-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.phase-file-tag {
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  background: rgba(0, 240, 255, 0.07);
+  color: var(--cyan);
+}
+
+.action-btn.build {
+  background: linear-gradient(135deg, var(--emerald), var(--cyan));
+  border-color: var(--emerald);
+  color: #001219;
+  box-shadow: 0 0 18px rgba(0, 255, 156, 0.35);
+}
+
 .hidden {
   display: none !important;
 }

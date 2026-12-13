@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/styles.css?v=20261213-holo4" />
+  <link rel="stylesheet" href="/styles.css?v=20261213-holo5" />
   <title>NOTHING INTELLIGENCE - KAIROS HUD</title>
   <script src="/livekit-client.umd.min.js" defer></script>
-  <script src="/app.js?v=20261213-holo4" defer></script>
+  <script src="/app.js?v=20261213-holo5" defer></script>
 </head>
 <body>
   <div class="holo-backdrop" aria-hidden="true">
@@ -77,8 +77,17 @@
         </div>
       </section>
 
-      <!-- RIGHT / BOTTOM PANEL: ONGOING EXECUTION + COMPLETED TELEMETRY + STREAM -->
+      <!-- RIGHT / BOTTOM PANEL: ARCHITECT DOCK + ONGOING EXECUTION + COMPLETED TELEMETRY + STREAM -->
       <section class="pipeline-column">
+        <!-- COMPACT ARCHITECT STUDIO DOCK (VISIBLE ONLY WHEN A BLUEPRINT EXISTS) -->
+        <section id="blueprintDock" class="blueprint-dock hidden" aria-label="Active Architecture Blueprint">
+          <div class="blueprint-dock-info">
+            <span class="blueprint-dock-eyebrow" id="blueprintDockId">ARCHITECT STUDIO · BP-01</span>
+            <span class="blueprint-dock-title" id="blueprintDockTitle">Blueprint ready</span>
+          </div>
+          <button id="openBlueprintBtn" class="view-flow-btn" type="button">OPEN STUDIO</button>
+        </section>
+
         <section id="pipelinePanel" class="pipeline-panel">
           <div class="hud-corner tl"></div>
           <div class="hud-corner tr"></div>
@@ -187,6 +196,62 @@
         <button id="modalApproveBtn" class="action-btn approve hidden" type="button">APPROVE &amp; EXECUTE</button>
         <button id="modalReplayBtn" class="action-btn secondary hidden" type="button">SPEAK SUMMARY</button>
         <button id="modalDismissBtn" class="action-btn primary" type="button">CLOSE PROJECTION</button>
+      </footer>
+    </article>
+  </div>
+
+  <!-- HOLOGRAPHIC ARCHITECT STUDIO MODAL -->
+  <div id="architectModal" class="holo-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="archTitle">
+    <div id="archBackdrop" class="holo-modal-backdrop"></div>
+    <article class="holo-sheet arch-sheet">
+      <div class="holo-laser" aria-hidden="true"></div>
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+
+      <header class="sheet-header">
+        <div id="archEmblem" class="sheet-emblem"></div>
+        <div class="sheet-heading">
+          <div class="sheet-eyebrow">
+            <span id="archId">BP-01</span>
+            <span class="sep">/</span>
+            <span>ARCHITECT STUDIO</span>
+          </div>
+          <h2 id="archTitle" class="sheet-title">SYSTEM BLUEPRINT</h2>
+          <p id="archSummary" class="arch-summary"></p>
+        </div>
+        <button id="archCloseBtn" class="close-btn" type="button" aria-label="Close Architect Studio">&times;</button>
+      </header>
+
+      <nav class="arch-tabs" role="tablist" aria-label="Blueprint views">
+        <button class="arch-tab active" data-arch-tab="flow" type="button" role="tab">FLOW</button>
+        <button class="arch-tab" data-arch-tab="decisions" type="button" role="tab">DECISIONS</button>
+        <button class="arch-tab" data-arch-tab="build" type="button" role="tab">BUILD</button>
+      </nav>
+
+      <div class="arch-body">
+        <section id="archPaneFlow" class="arch-pane active">
+          <div id="archFlowStage" class="arch-flow-stage"></div>
+          <div id="archNodeInspector" class="arch-node-inspector">
+            <div class="block-label">TAP ANY NODE TO INSPECT COMPONENT</div>
+          </div>
+        </section>
+
+        <section id="archPaneDecisions" class="arch-pane">
+          <div id="archDecisionsList" class="arch-decisions-list"></div>
+        </section>
+
+        <section id="archPaneBuild" class="arch-pane">
+          <div id="archSelectedOptionNote" class="arch-selected-note"></div>
+          <div id="archPhasesList" class="arch-phases-list"></div>
+        </section>
+      </div>
+
+      <footer class="sheet-footer arch-footer">
+        <button id="archSpeakBtn" class="action-btn secondary" type="button">SPEAK</button>
+        <button id="archBuildBtn" class="action-btn build" type="button">BUILD THIS IN REPO</button>
+        <button id="archDismissBtn" class="action-btn primary" type="button">CLOSE</button>
       </footer>
     </article>
   </div>

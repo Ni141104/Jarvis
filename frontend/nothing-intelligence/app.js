@@ -14,6 +14,10 @@ const appState = {
   viewAllLanes: false,
   missionSeq: 0,
   modalTarget: null,
+  activeBlueprint: null,
+  selectedDecisionId: null,
+  selectedArchNodeId: null,
+  activeArchTab: "flow",
 };
 
 const byId = (id) => document.getElementById(id);
@@ -27,6 +31,7 @@ const EMBLEMS = {
   vault: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Z"/><path d="m9.5 12.2 1.8 1.8 3.6-3.8"/></svg>`,
   supabase: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12L13 2Z"/></svg>`,
   phone: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18h3"/><path d="M4 9.5a5 5 0 0 0 0 5M20 9.5a5 5 0 0 1 0 5"/></svg>`,
+  architect: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>`,
 };
 
 /* S-CURVED ROAD CHECKPOINT COORDINATES (VIEWBOX 0 0 360 360) */
@@ -699,6 +704,11 @@ async function loadClientConfig() {
 function handleHudDataEvent(msg) {
   if (!msg || typeof msg !== "object" || !msg.type) return;
 
+  if (msg.type === "blueprint_created" && msg.blueprint) {
+    receiveBlueprint(msg.blueprint);
+    return;
+  }
+
   if (msg.type === "task_dispatched" || msg.type === "task_routed" || msg.type === "task_gate") {
     const instruction = String(msg.instruction || msg.prompt || "Voice task").trim();
     const route = String(msg.route || "gemini_desktop");
@@ -1147,6 +1157,377 @@ async function dispatchInstruction(instruction, opts = {}) {
   }
 }
 
+/* HOLOGRAPHIC ARCHITECT STUDIO */
+function receiveBlueprint(bp) {
+  if (!bp || typeof bp !== "object") return;
+  appState.activeBlueprint = bp;
+  const decisions = Array.isArray(bp.decisions) ? bp.decisions : [];
+  const rec = decisions.find((d) => d.recommended) || decisions[0];
+  appState.selectedDecisionId = rec ? rec.id : null;
+  const nodes = Array.isArray(bp.nodes) ? bp.nodes : [];
+  appState.selectedArchNodeId = nodes[0] ? nodes[0].id : null;
+  appState.activeArchTab = "flow";
+
+  const dock = byId("blueprintDock");
+  if (dock) {
+    byId("blueprintDockId").textContent = `ARCHITECT STUDIO · ${bp.blueprint_id || "BP-01"}`;
+    byId("blueprintDockTitle").textContent = bp.title || "System Blueprint";
+    dock.classList.remove("hidden");
+  }
+
+  appendEvent("ARCHITECT", `${bp.blueprint_id || "BP"}: ${bp.title || "Blueprint projected"}`);
+  byId("statusLine").textContent = `Blueprint ${bp.blueprint_id || ""} projected in Architect Studio`;
+  openArchitectModal();
+  pulseHaptic([14, 35, 14]);
+}
+
+function setArchitectTab(tabName) {
+  appState.activeArchTab = tabName;
+  document.querySelectorAll(".arch-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.archTab === tabName);
+  });
+  byId("archPaneFlow").classList.toggle("active", tabName === "flow");
+  byId("archPaneDecisions").classList.toggle("active", tabName === "decisions");
+  byId("archPaneBuild").classList.toggle("active", tabName === "build");
+}
+
+function renderArchNodeInspector(bp) {
+  const box = byId("archNodeInspector");
+  if (!box) return;
+  box.replaceChildren();
+  const nodes = Array.isArray(bp.nodes) ? bp.nodes : [];
+  const node = nodes.find((n) => n.id === appState.selectedArchNodeId) || nodes[0];
+  if (!node) {
+    const lbl = document.createElement("div");
+    lbl.className = "block-label";
+    lbl.textContent = "NO COMPONENTS IN BLUEPRINT";
+    box.appendChild(lbl);
+    return;
+  }
+
+  const lbl = document.createElement("div");
+  lbl.className = "block-label";
+  lbl.textContent = `LAYER: ${String(node.layer || "service").toUpperCase()}${node.role ? ` · ${node.role}` : ""}`;
+
+  const title = document.createElement("div");
+  title.className = "arch-inspector-title";
+  title.textContent = node.label;
+
+  const detail = document.createElement("div");
+  detail.className = "arch-inspector-detail";
+  detail.textContent = node.detail || node.role || "Core system component.";
+
+  box.append(lbl, title, detail);
+}
+
+function renderArchitectFlow(bp) {
+  const stage = byId("archFlowStage");
+  if (!stage) return;
+  stage.replaceChildren();
+
+  const nodes = Array.isArray(bp.nodes) ? bp.nodes : [];
+  const edges = Array.isArray(bp.edges) ? bp.edges : [];
+  if (nodes.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-road";
+    empty.textContent = "No flow nodes provided.";
+    stage.appendChild(empty);
+    return;
+  }
+
+  const cols = nodes.length <= 2 ? 1 : 2;
+  const rows = Math.ceil(nodes.length / cols);
+  const vbW = 460;
+  const nodeW = cols === 1 ? 260 : 186;
+  const nodeH = 62;
+  const rowGap = 36;
+  const padY = 20;
+  const vbH = padY * 2 + rows * nodeH + Math.max(0, rows - 1) * rowGap;
+
+  const pos = new Map();
+  nodes.forEach((n, idx) => {
+    const row = Math.floor(idx / cols);
+    const col = idx % cols;
+    const x = cols === 1 ? (vbW - nodeW) / 2 : col === 0 ? 22 : vbW - nodeW - 22;
+    const y = padY + row * (nodeH + rowGap);
+    pos.set(n.id, { x, y, cx: x + nodeW / 2, cy: y + nodeH / 2 });
+  });
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${vbW} ${vbH}`);
+  svg.setAttribute("class", "arch-flow-svg");
+
+  edges.forEach((edge) => {
+    const s = pos.get(edge.source);
+    const t = pos.get(edge.target);
+    if (!s || !t) return;
+    const path = document.createElementNS(svgNS, "path");
+    const mx = (s.cx + t.cx) / 2;
+    const my = (s.cy + t.cy) / 2;
+    const d = `M ${s.cx} ${s.cy} Q ${mx} ${s.cy}, ${t.cx} ${t.cy}`;
+    path.setAttribute("d", d);
+    path.setAttribute("class", "arch-edge-path");
+    svg.appendChild(path);
+
+    if (edge.label) {
+      const txt = document.createElementNS(svgNS, "text");
+      txt.setAttribute("x", String(mx));
+      txt.setAttribute("y", String(my - 4));
+      txt.setAttribute("class", "arch-edge-label");
+      txt.textContent = edge.label.slice(0, 24);
+      svg.appendChild(txt);
+    }
+  });
+
+  nodes.forEach((node) => {
+    const p = pos.get(node.id);
+    if (!p) return;
+    const g = document.createElementNS(svgNS, "g");
+    g.setAttribute(
+      "class",
+      `arch-node-group layer-${node.layer || "service"}${appState.selectedArchNodeId === node.id ? " selected" : ""}`
+    );
+
+    const rect = document.createElementNS(svgNS, "rect");
+    rect.setAttribute("x", String(p.x));
+    rect.setAttribute("y", String(p.y));
+    rect.setAttribute("width", String(nodeW));
+    rect.setAttribute("height", String(nodeH));
+    rect.setAttribute("rx", "12");
+    rect.setAttribute("class", "arch-node-rect");
+    g.appendChild(rect);
+
+    const layerTxt = document.createElementNS(svgNS, "text");
+    layerTxt.setAttribute("x", String(p.x + 12));
+    layerTxt.setAttribute("y", String(p.y + 17));
+    layerTxt.setAttribute("class", "arch-node-layer");
+    layerTxt.textContent = String(node.layer || "service").toUpperCase();
+    g.appendChild(layerTxt);
+
+    const titleTxt = document.createElementNS(svgNS, "text");
+    titleTxt.setAttribute("x", String(p.x + 12));
+    titleTxt.setAttribute("y", String(p.y + 36));
+    titleTxt.setAttribute("class", "arch-node-title");
+    titleTxt.textContent = node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label;
+    g.appendChild(titleTxt);
+
+    if (node.role) {
+      const roleTxt = document.createElementNS(svgNS, "text");
+      roleTxt.setAttribute("x", String(p.x + 12));
+      roleTxt.setAttribute("y", String(p.y + 52));
+      roleTxt.setAttribute("class", "arch-node-role");
+      roleTxt.textContent = node.role.length > 26 ? `${node.role.slice(0, 25)}…` : node.role;
+      g.appendChild(roleTxt);
+    }
+
+    g.addEventListener("click", () => {
+      appState.selectedArchNodeId = node.id;
+      renderArchitectFlow(bp);
+      renderArchNodeInspector(bp);
+      pulseHaptic(10);
+    });
+    svg.appendChild(g);
+  });
+
+  stage.appendChild(svg);
+  renderArchNodeInspector(bp);
+}
+
+function renderArchitectDecisions(bp) {
+  const list = byId("archDecisionsList");
+  if (!list) return;
+  list.replaceChildren();
+  const decisions = Array.isArray(bp.decisions) ? bp.decisions : [];
+  if (decisions.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-road";
+    empty.textContent = "Single recommended design — no competing ADR trade-offs needed.";
+    list.appendChild(empty);
+    return;
+  }
+
+  decisions.forEach((opt) => {
+    const isSelected = appState.selectedDecisionId === opt.id;
+    const card = document.createElement("div");
+    card.className = `adr-card${isSelected ? " selected" : ""}`;
+
+    const top = document.createElement("div");
+    top.className = "adr-top";
+    const title = document.createElement("div");
+    title.className = "adr-title";
+    title.textContent = opt.title;
+
+    const badges = document.createElement("div");
+    badges.className = "adr-badges";
+    if (opt.recommended) {
+      const rec = document.createElement("span");
+      rec.className = "adr-pill rec";
+      rec.textContent = "RECOMMENDED";
+      badges.appendChild(rec);
+    }
+    if (opt.effort) {
+      const eff = document.createElement("span");
+      eff.className = "adr-pill";
+      eff.textContent = opt.effort;
+      badges.appendChild(eff);
+    }
+    if (opt.cost) {
+      const cost = document.createElement("span");
+      cost.className = "adr-pill";
+      cost.textContent = opt.cost;
+      badges.appendChild(cost);
+    }
+    top.append(title, badges);
+
+    const cols = document.createElement("div");
+    cols.className = "adr-cols";
+
+    const prosBox = document.createElement("div");
+    prosBox.className = "adr-list-box";
+    const prosLbl = document.createElement("div");
+    prosLbl.className = "adr-list-label pros";
+    prosLbl.textContent = "PROS";
+    const prosUl = document.createElement("ul");
+    prosUl.className = "adr-list";
+    (opt.pros || []).forEach((p) => {
+      const li = document.createElement("li");
+      li.textContent = p;
+      prosUl.appendChild(li);
+    });
+    prosBox.append(prosLbl, prosUl);
+
+    const consBox = document.createElement("div");
+    consBox.className = "adr-list-box";
+    const consLbl = document.createElement("div");
+    consLbl.className = "adr-list-label cons";
+    consLbl.textContent = "CONS";
+    const consUl = document.createElement("ul");
+    consUl.className = "adr-list";
+    (opt.cons || []).forEach((c) => {
+      const li = document.createElement("li");
+      li.textContent = c;
+      consUl.appendChild(li);
+    });
+    consBox.append(consLbl, consUl);
+    cols.append(prosBox, consBox);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "adr-select-btn";
+    btn.textContent = isSelected ? "SELECTED FOR BUILD" : "SELECT OPTION";
+    btn.addEventListener("click", () => {
+      appState.selectedDecisionId = opt.id;
+      renderArchitectDecisions(bp);
+      renderArchitectBuild(bp);
+      pulseHaptic(12);
+    });
+
+    card.append(top, cols, btn);
+    list.appendChild(card);
+  });
+}
+
+function renderArchitectBuild(bp) {
+  const note = byId("archSelectedOptionNote");
+  const list = byId("archPhasesList");
+  if (!list) return;
+  list.replaceChildren();
+
+  const decisions = Array.isArray(bp.decisions) ? bp.decisions : [];
+  const chosen = decisions.find((d) => d.id === appState.selectedDecisionId) || decisions[0];
+  if (note) {
+    note.textContent = chosen
+      ? `BUILD TARGET: ${chosen.title} (${chosen.cost || "$0"} · ${chosen.effort || "Medium"})`
+      : `BUILD TARGET: ${bp.title}`;
+  }
+
+  const phases = Array.isArray(bp.phases) ? bp.phases : [];
+  if (phases.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-road";
+    empty.textContent = "Ready to dispatch directly to Antigravity CLI.";
+    list.appendChild(empty);
+    return;
+  }
+
+  phases.forEach((ph) => {
+    const card = document.createElement("div");
+    card.className = "phase-card";
+
+    const head = document.createElement("div");
+    head.className = "phase-head";
+    const step = document.createElement("span");
+    step.className = "phase-step";
+    step.textContent = `PHASE ${String(ph.step || 1).padStart(2, "0")}`;
+    const title = document.createElement("span");
+    title.className = "phase-title";
+    title.textContent = ph.title;
+    head.append(step, title);
+
+    const ul = document.createElement("ul");
+    ul.className = "phase-tasks";
+    (ph.tasks || []).forEach((t) => {
+      const li = document.createElement("li");
+      li.textContent = t;
+      ul.appendChild(li);
+    });
+
+    card.append(head, ul);
+
+    if (Array.isArray(ph.files) && ph.files.length > 0) {
+      const filesWrap = document.createElement("div");
+      filesWrap.className = "phase-files";
+      ph.files.forEach((f) => {
+        const tag = document.createElement("span");
+        tag.className = "phase-file-tag";
+        tag.textContent = f;
+        filesWrap.appendChild(tag);
+      });
+      card.appendChild(filesWrap);
+    }
+
+    list.appendChild(card);
+  });
+}
+
+function openArchitectModal() {
+  const bp = appState.activeBlueprint;
+  if (!bp) return;
+  byId("archEmblem").innerHTML = EMBLEMS.architect;
+  byId("archId").textContent = bp.blueprint_id || "BP-01";
+  byId("archTitle").textContent = bp.title || "SYSTEM BLUEPRINT";
+  byId("archSummary").textContent = bp.summary || "";
+  renderArchitectFlow(bp);
+  renderArchitectDecisions(bp);
+  renderArchitectBuild(bp);
+  setArchitectTab(appState.activeArchTab || "flow");
+
+  const modal = byId("architectModal");
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeArchitectModal() {
+  const modal = byId("architectModal");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+async function triggerBlueprintBuild() {
+  const bp = appState.activeBlueprint;
+  if (!bp) return;
+  const decisions = Array.isArray(bp.decisions) ? bp.decisions : [];
+  const chosen = decisions.find((d) => d.id === appState.selectedDecisionId) || decisions[0];
+  const basePrompt = bp.implementation_prompt || `Implement ${bp.title} in the Jarvis repository.`;
+  const chosenClause = chosen ? ` Use architectural option: '${chosen.title}'.` : "";
+  const fullInstruction = `${basePrompt}${chosenClause}`;
+
+  closeArchitectModal();
+  await dispatchInstruction(fullInstruction);
+}
+
 /* EVENT BINDINGS */
 byId("voiceOrb").addEventListener("click", toggleVoiceSession);
 
@@ -1176,8 +1557,32 @@ document.querySelectorAll(".chip").forEach((chip) => {
 byId("modalCloseBtn").addEventListener("click", closeCheckpointModal);
 byId("modalDismissBtn").addEventListener("click", closeCheckpointModal);
 byId("holoBackdrop").addEventListener("click", closeCheckpointModal);
+
+byId("openBlueprintBtn").addEventListener("click", openArchitectModal);
+byId("archCloseBtn").addEventListener("click", closeArchitectModal);
+byId("archDismissBtn").addEventListener("click", closeArchitectModal);
+byId("archBackdrop").addEventListener("click", closeArchitectModal);
+byId("archBuildBtn").addEventListener("click", triggerBlueprintBuild);
+byId("archSpeakBtn").addEventListener("click", () => {
+  const bp = appState.activeBlueprint;
+  if (!bp || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(`${bp.title}. ${bp.summary}`);
+  utter.rate = 1.04;
+  window.speechSynthesis.speak(utter);
+});
+document.querySelectorAll(".arch-tab").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    setArchitectTab(tabBtn.dataset.archTab || "flow");
+    pulseHaptic(8);
+  });
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeCheckpointModal();
+  if (e.key === "Escape") {
+    closeCheckpointModal();
+    closeArchitectModal();
+  }
 });
 
 startReactorLoop();
