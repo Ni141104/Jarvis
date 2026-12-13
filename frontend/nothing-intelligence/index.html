@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/styles.css?v=20261213-holo3" />
+  <link rel="stylesheet" href="/styles.css?v=20261213-holo4" />
   <title>NOTHING INTELLIGENCE - KAIROS HUD</title>
   <script src="/livekit-client.umd.min.js" defer></script>
-  <script src="/app.js?v=20261213-holo3" defer></script>
+  <script src="/app.js?v=20261213-holo4" defer></script>
 </head>
 <body>
   <div class="holo-backdrop" aria-hidden="true">
@@ -77,9 +77,9 @@
         </div>
       </section>
 
-      <!-- RIGHT / BOTTOM PANEL: HOLOGRAM ROAD PIPELINE + LIVE STREAM -->
+      <!-- RIGHT / BOTTOM PANEL: ONGOING EXECUTION + COMPLETED TELEMETRY + STREAM -->
       <section class="pipeline-column">
-        <section class="pipeline-panel">
+        <section id="pipelinePanel" class="pipeline-panel">
           <div class="hud-corner tl"></div>
           <div class="hud-corner tr"></div>
           <div class="hud-corner bl"></div>
@@ -88,18 +88,38 @@
           <div class="panel-head">
             <div class="panel-title-wrap">
               <span class="pulse-bar"></span>
-              <span class="panel-title">EXECUTION HIGHWAY</span>
+              <span id="highwayTitle" class="panel-title">ONGOING EXECUTION</span>
             </div>
             <div class="panel-actions">
-              <button id="viewModeBtn" class="mini-btn" type="button">ALL LANES</button>
+              <button id="backToLiveBtn" class="mini-btn back-live hidden" type="button">BACK TO LIVE</button>
+              <button id="viewModeBtn" class="mini-btn hidden" type="button">ALL LANES</button>
             </div>
           </div>
 
-          <!-- MULTI-INSTRUCTION MISSION SWITCHER -->
-          <div id="missionTabs" class="mission-tabs" role="tablist" aria-label="Active instruction pipelines"></div>
+          <!-- BANNER SHOWN WHEN REPLAYING A COMPLETED TASK FLOW -->
+          <div id="historyBanner" class="history-banner hidden"></div>
+
+          <!-- MULTI-AGENT ONGOING TASK SWITCHER -->
+          <div id="missionTabs" class="mission-tabs" role="tablist" aria-label="Ongoing task pipelines"></div>
 
           <!-- GLOWING ROAD WITH CHECKPOINTS -->
           <div id="pipelineViewport" class="pipeline-viewport"></div>
+        </section>
+
+        <!-- COMPLETED TASKS TELEMETRY LIST VIEW -->
+        <section class="history-panel">
+          <div class="hud-corner tl"></div>
+          <div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div>
+          <div class="hud-corner br"></div>
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <span class="pulse-bar emerald"></span>
+              <span class="panel-title">COMPLETED TELEMETRY</span>
+            </div>
+            <span id="historyCount" class="muted-tag">0 DONE</span>
+          </div>
+          <div id="historyList" class="history-list"></div>
         </section>
 
         <section class="feed-panel">

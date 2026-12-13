@@ -10,6 +10,7 @@ const appState = {
   analyserData: null,
   missions: [],
   selectedMissionId: null,
+  inspectedHistoryId: null,
   viewAllLanes: false,
   missionSeq: 0,
   modalTarget: null,
@@ -200,10 +201,11 @@ function createMission({ instruction, route = "gemini_desktop", origin = "HUD IN
   };
 
   appState.missions.unshift(mission);
-  if (appState.missions.length > 8) {
+  if (appState.missions.length > 20) {
     appState.missions.pop();
   }
   appState.selectedMissionId = mission.id;
+  appState.inspectedHistoryId = null;
   updateActiveCounter();
   renderPipeline();
   pulseHaptic(15);
@@ -234,15 +236,15 @@ function updateActiveCounter() {
   byId("activeCount").textContent = `${active} ACTIVE`;
 }
 
-function renderMissionTabs() {
+function renderMissionTabs(ongoing) {
   const container = byId("missionTabs");
   container.replaceChildren();
 
-  if (appState.missions.length === 0) {
+  if (appState.inspectedHistoryId || ongoing.length <= 1) {
     return;
   }
 
-  appState.missions.forEach((mission) => {
+  ongoing.forEach((mission) => {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.className = `mission-tab${mission.id === appState.selectedMissionId && !appState.viewAllLanes ? " selected" : ""}`;
@@ -259,8 +261,6 @@ function renderMissionTabs() {
     tab.addEventListener("click", () => {
       appState.viewAllLanes = false;
       appState.selectedMissionId = mission.id;
-      byId("viewModeBtn").classList.remove("active");
-      byId("viewModeBtn").textContent = "ALL LANES";
       renderPipeline();
       pulseHaptic(10);
     });
@@ -345,25 +345,144 @@ function buildMissionRoadCard(mission) {
   return card;
 }
 
+function renderCompletedHistory(completed) {
+  const list = byId("historyList");
+  const countEl = byId("historyCount");
+  if (!list || !countEl) return;
+
+  countEl.textContent = `${completed.length} DONE`;
+  list.replaceChildren();
+
+  if (completed.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "history-empty";
+    empty.textContent = "Completed tasks will move here automatically with full flow telemetry.";
+    list.appendChild(empty);
+    return;
+  }
+
+  completed.forEach((mission) => {
+    const item = document.createElement("div");
+    item.className = `history-item${appState.inspectedHistoryId === mission.id ? " inspecting" : ""}`;
+
+    const engineCp = mission.checkpoints[2] || {};
+    const finalCp = mission.checkpoints[4] || {};
+    const totalSec = mission.checkpoints.reduce((acc, c) => acc + (Number(c.durationSec) || 0), 0);
+    const summaryText = finalCp.output || engineCp.output || "Completed cleanly.";
+
+    const top = document.createElement("div");
+    top.className = "history-top";
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+
+    const idSpan = document.createElement("span");
+    idSpan.className = "history-id";
+    idSpan.textContent = mission.id;
+
+    const statusSpan = document.createElement("span");
+    statusSpan.className = `history-status${mission.status === "error" ? " error" : ""}`;
+    statusSpan.textContent = mission.status.toUpperCase();
+
+    const durSpan = document.createElement("span");
+    durSpan.textContent = `${Math.max(0.2, totalSec).toFixed(1)}s`;
+
+    meta.append(idSpan, statusSpan, durSpan);
+    top.append(meta);
+
+    const title = document.createElement("div");
+    title.className = "history-title";
+    title.textContent = mission.instruction;
+
+    const summary = document.createElement("div");
+    summary.className = "history-summary";
+    summary.textContent = summaryText.length > 120 ? `${summaryText.slice(0, 120)}...` : summaryText;
+
+    const footer = document.createElement("div");
+    footer.className = "history-footer";
+
+    const engSpan = document.createElement("span");
+    engSpan.className = "history-engine";
+    engSpan.textContent = engineCp.title || "KAIROS";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "view-flow-btn";
+    viewBtn.textContent = appState.inspectedHistoryId === mission.id ? "VIEWING FLOW" : "VIEW FLOW";
+    viewBtn.addEventListener("click", () => {
+      appState.inspectedHistoryId = mission.id;
+      renderPipeline();
+      pulseHaptic(12);
+      const panel = byId("pipelinePanel");
+      if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    footer.append(engSpan, viewBtn);
+    item.append(top, title, summary, footer);
+    list.appendChild(item);
+  });
+}
+
 function renderPipeline() {
-  renderMissionTabs();
+  const ongoing = appState.missions.filter((m) => m.status === "running" || m.status === "gate");
+  const completed = appState.missions.filter((m) => m.status === "done" || m.status === "error");
+
+  const inspected = appState.inspectedHistoryId
+    ? appState.missions.find((m) => m.id === appState.inspectedHistoryId)
+    : null;
+  if (!inspected) {
+    appState.inspectedHistoryId = null;
+  }
+
+  const titleEl = byId("highwayTitle");
+  const bannerEl = byId("historyBanner");
+  const backBtn = byId("backToLiveBtn");
+  const viewModeBtn = byId("viewModeBtn");
+
+  if (inspected) {
+    if (titleEl) titleEl.textContent = "FLOW REPLAY";
+    if (bannerEl) {
+      bannerEl.textContent = `INSPECTING COMPLETED · ${inspected.id} — Tap any checkpoint to view prompt & trace`;
+      bannerEl.classList.remove("hidden");
+    }
+    if (backBtn) backBtn.classList.remove("hidden");
+    if (viewModeBtn) viewModeBtn.classList.add("hidden");
+  } else {
+    if (titleEl) titleEl.textContent = "ONGOING EXECUTION";
+    if (bannerEl) bannerEl.classList.add("hidden");
+    if (backBtn) backBtn.classList.add("hidden");
+    if (viewModeBtn) {
+      viewModeBtn.classList.toggle("hidden", ongoing.length <= 1);
+      viewModeBtn.classList.toggle("active", appState.viewAllLanes);
+      viewModeBtn.textContent = appState.viewAllLanes ? "SINGLE LANE" : `ALL LANES (${ongoing.length})`;
+    }
+  }
+
+  renderMissionTabs(ongoing);
+  renderCompletedHistory(completed);
+
   const viewport = byId("pipelineViewport");
   viewport.replaceChildren();
 
-  if (appState.missions.length === 0) {
+  if (inspected) {
+    viewport.appendChild(buildMissionRoadCard(inspected));
+    return;
+  }
+
+  if (ongoing.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-road";
-    empty.textContent =
-      "No active execution lanes yet. Speak to Kairos or dispatch an instruction to watch checkpoints light up in real time.";
+    empty.textContent = completed.length
+      ? "No ongoing tasks right now. Speak to Kairos for a new flow, or tap VIEW FLOW on any completed task below."
+      : "No ongoing tasks yet. Tap the Arc Reactor to speak or dispatch an instruction to watch live checkpoints.";
     viewport.appendChild(empty);
     return;
   }
 
-  const list = appState.viewAllLanes
-    ? appState.missions
-    : appState.missions.filter((m) => m.id === appState.selectedMissionId);
+  const selectedOngoing = ongoing.find((m) => m.id === appState.selectedMissionId) || ongoing[0];
+  appState.selectedMissionId = selectedOngoing.id;
 
-  const toRender = list.length ? list : [appState.missions[0]];
+  const toRender = appState.viewAllLanes ? ongoing : [selectedOngoing];
   toRender.forEach((mission) => {
     viewport.appendChild(buildMissionRoadCard(mission));
   });
@@ -1031,11 +1150,14 @@ async function dispatchInstruction(instruction, opts = {}) {
 /* EVENT BINDINGS */
 byId("voiceOrb").addEventListener("click", toggleVoiceSession);
 
+byId("backToLiveBtn").addEventListener("click", () => {
+  appState.inspectedHistoryId = null;
+  renderPipeline();
+  pulseHaptic(10);
+});
+
 byId("viewModeBtn").addEventListener("click", () => {
   appState.viewAllLanes = !appState.viewAllLanes;
-  const btn = byId("viewModeBtn");
-  btn.classList.toggle("active", appState.viewAllLanes);
-  btn.textContent = appState.viewAllLanes ? "SINGLE LANE" : "ALL LANES";
   renderPipeline();
 });
 

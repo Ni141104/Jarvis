@@ -767,6 +767,161 @@ html, body {
   border-radius: 14px;
 }
 
+/* COMPLETED TELEMETRY LIST VIEW */
+.history-panel {
+  position: relative;
+  border: 1px solid var(--cyan-line);
+  border-radius: 20px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 34px rgba(0, 0, 0, 0.6), inset 0 0 24px rgba(0, 240, 255, 0.04);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pulse-bar.emerald {
+  background: var(--emerald);
+  box-shadow: 0 0 12px var(--emerald);
+}
+
+.mini-btn.back-live {
+  border-color: var(--emerald);
+  color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
+.history-banner {
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 255, 156, 0.4);
+  background: rgba(0, 255, 156, 0.09);
+  color: var(--emerald);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.history-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px dashed rgba(0, 240, 255, 0.22);
+  border-radius: 12px;
+}
+
+.history-item {
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 14px;
+  padding: 11px 12px;
+  background: rgba(2, 11, 18, 0.84);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.history-item.inspecting {
+  border-color: var(--emerald);
+  box-shadow: 0 0 18px rgba(0, 255, 156, 0.2);
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.history-id {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.history-status {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--emerald);
+  color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
+.history-status.error {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.history-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.history-summary {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.history-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(0, 240, 255, 0.1);
+}
+
+.history-engine {
+  font-size: 9px;
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.view-flow-btn {
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.view-flow-btn:hover,
+.view-flow-btn:active {
+  background: var(--cyan);
+  color: #001219;
+}
+
 /* NEURAL STREAM FEED */
 .feed-panel {
   padding: 14px;
