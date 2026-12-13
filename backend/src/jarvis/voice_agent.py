@@ -8,9 +8,14 @@ from typing import Any
 
 from dotenv import load_dotenv
 from livekit import agents
-from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool
+from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool, room_io
 from livekit.agents.inference import TurnDetector
 from livekit.plugins import silero
+
+try:
+    from livekit.plugins import noise_cancellation
+except ImportError:  # pragma: no cover - installed in LiveKit Cloud Docker image
+    noise_cancellation = None
 
 from jarvis.application.use_cases.orchestrate_command import OrchestrateCommandUseCase
 from jarvis.domain.gateways.protocols import DesktopHandGateway, EventBusGateway, WebSearchGateway
@@ -495,6 +500,31 @@ class JarvisAssistant(Agent):
         return result.to_spoken_summary()
 
 
+_CACHED_VAD: Any | None = None
+
+
+def build_focused_vad() -> Any:
+    """Load a cached Silero VAD tuned to ignore distant background chatter and ambient pops."""
+    global _CACHED_VAD
+    if _CACHED_VAD is None:
+        _CACHED_VAD = silero.VAD.load(
+            activation_threshold=0.62,
+            min_speech_duration=0.12,
+            min_silence_duration=0.45,
+        )
+    return _CACHED_VAD
+
+
+def build_voice_room_options() -> room_io.RoomOptions:
+    """Enable LiveKit Cloud Background Voice Cancellation (BVC) when available to isolate primary speaker."""
+    audio_input = (
+        room_io.AudioInputOptions(noise_cancellation=noise_cancellation.BVC())
+        if noise_cancellation is not None
+        else room_io.AudioInputOptions()
+    )
+    return room_io.RoomOptions(audio_input=audio_input)
+
+
 server = AgentServer()
 
 
@@ -526,8 +556,15 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
         stt=settings.jarvis_stt_model,
         llm=settings.jarvis_llm_model,
         tts=settings.jarvis_tts_model,
-        vad=silero.VAD.load(),
+        vad=build_focused_vad(),
         turn_detection=TurnDetector(),
+        preemptive_generation=True,
+        min_endpointing_delay=0.45,
+        max_endpointing_delay=2.5,
+        min_interruption_duration=0.6,
+        min_interruption_words=2,
+        false_interruption_timeout=1.5,
+        resume_false_interruption=True,
     )
     assistant.attach_session(session)
     assistant.attach_room(ctx.room)
@@ -535,7 +572,11 @@ async def jarvis_session(ctx: agents.JobContext) -> None:
 
     ctx.add_shutdown_callback(assistant.close_background_tasks)
 
-    await session.start(room=ctx.room, agent=assistant)
+    await session.start(
+        room=ctx.room,
+        agent=assistant,
+        room_options=build_voice_room_options(),
+    )
 
     await session.generate_reply(
         instructions=(

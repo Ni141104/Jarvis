@@ -1043,7 +1043,11 @@ async function toggleVoiceSession() {
     if (typeof room.startAudio === "function") {
       await room.startAudio();
     }
-    await room.localParticipant.setMicrophoneEnabled(true);
+    await room.localParticipant.setMicrophoneEnabled(true, {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    });
     await acquireWakeLock();
     appState.room = room;
     orb.classList.remove("connecting");

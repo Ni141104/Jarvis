@@ -129,3 +129,20 @@ def test_nothing_intelligence_ui_serves_architect_studio_modal() -> None:
         assert "NOTHING INTELLIGENCE" in resp.text
         assert "architectModal" in resp.text
         assert "BUILD THIS IN REPO" in resp.text
+
+
+def test_build_voice_room_options_uses_bvc_when_plugin_installed(monkeypatch: Any) -> None:
+    from jarvis import voice_agent
+
+    sentinel_bvc = object()
+    monkeypatch.setattr(
+        voice_agent,
+        "noise_cancellation",
+        SimpleNamespace(BVC=lambda: sentinel_bvc),
+    )
+    opts = voice_agent.build_voice_room_options()
+    assert opts.audio_input.noise_cancellation is sentinel_bvc
+
+    monkeypatch.setattr(voice_agent, "noise_cancellation", None)
+    fallback_opts = voice_agent.build_voice_room_options()
+    assert fallback_opts.audio_input.noise_cancellation is None
