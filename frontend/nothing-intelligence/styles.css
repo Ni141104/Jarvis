@@ -24,6 +24,8 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100vw;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
@@ -44,11 +46,11 @@ html, body {
   position: absolute;
   inset: -25%;
   background:
-    linear-gradient(rgba(0, 240, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px,
-    linear-gradient(90deg, rgba(0, 240, 255, 0.055) 1px, transparent 1px) 0 0 / 34px 34px;
+    linear-gradient(rgba(0, 240, 255, 0.09) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(0, 240, 255, 0.09) 1px, transparent 1px) 0 0 / 32px 32px;
   transform: perspective(640px) rotateX(48deg) translateY(-10%);
   transform-origin: center top;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .holo-scanlines {
@@ -66,9 +68,9 @@ html, body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 18%, rgba(0, 240, 255, 0.14), transparent 52%),
-    radial-gradient(circle at 50% 100%, rgba(0, 120, 255, 0.12), transparent 55%),
-    radial-gradient(circle at center, transparent 48%, rgba(0, 0, 0, 0.88) 100%);
+    radial-gradient(circle at 50% 16%, rgba(0, 240, 255, 0.22), transparent 54%),
+    radial-gradient(circle at 50% 96%, rgba(0, 136, 255, 0.18), transparent 56%),
+    radial-gradient(circle at center, transparent 48%, rgba(0, 0, 0, 0.84) 100%);
 }
 
 /* MAIN HUD SHELL */
@@ -632,10 +634,10 @@ html, body {
 
 .checkpoint-node {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-23px, -50%);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: transparent;
   border: none;
   padding: 0;
@@ -649,14 +651,23 @@ html, body {
 .checkpoint-node.align-left {
   flex-direction: row-reverse;
   text-align: right;
+  transform: translate(calc(-100% + 23px), -50%);
 }
 
 .checkpoint-node:hover {
-  transform: translate(-50%, -50%) scale(1.06);
+  transform: translate(-23px, -50%) scale(1.05);
+}
+
+.checkpoint-node.align-left:hover {
+  transform: translate(calc(-100% + 23px), -50%) scale(1.05);
 }
 
 .checkpoint-node:active {
-  transform: translate(-50%, -50%) scale(0.96);
+  transform: translate(-23px, -50%) scale(0.96);
+}
+
+.checkpoint-node.align-left:active {
+  transform: translate(calc(-100% + 23px), -50%) scale(0.96);
 }
 
 .cp-beacon {

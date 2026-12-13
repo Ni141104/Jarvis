@@ -32,6 +32,16 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def no_cache_pwa_shell(request, call_next):
+        response = await call_next(request)
+        if request.url.path in {"/", "/index.html", "/styles.css", "/app.js", "/manifest.json"}:
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
+
     app.include_router(v1_router)
 
     ui_dir = _resolve_nothing_ui_dir()
